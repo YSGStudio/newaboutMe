@@ -173,7 +173,10 @@ type GradeDraft = Record<string, { grade: Grade | null; comment: string }>;
 const formatDay = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
 const formatShort = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
 
-export default function LearningDashboard({ classId }: { classId: string }) {
+export default function LearningDashboard({ classId, loadStarboardCriteria }: {
+  classId: string;
+  loadStarboardCriteria: () => Promise<Criterion[]>;
+}) {
   const { confirm, confirmDialog } = useConfirm();
 
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -241,14 +244,17 @@ export default function LearningDashboard({ classId }: { classId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classId]);
 
-  // 별빛보드 평가 기준 — "별빛보드 기준에서 불러오기"에 쓴다. 교사 소유라 학급과 상관없이 한 번만 불러온다.
-  // 불러오지 못해도 배움성찰 작업은 그대로 할 수 있으므로 오류를 띄우지 않고 목록만 비운다.
+  // 별빛보드 기준은 활동 작성·수정 폼에서만 쓴다. 조회 중에도 직접 입력할 수 있다.
   const [starboardCriteria, setStarboardCriteria] = useState<Criterion[]>([]);
   useEffect(() => {
-    api<{ criteria: Criterion[] }>('/api/starboard/criteria', { headers: { 'X-GP-Actor': 'teacher' } })
-      .then((res) => setStarboardCriteria(res.criteria ?? []))
-      .catch(() => setStarboardCriteria([]));
-  }, []);
+    if (!formOpen) return;
+    let active = true;
+    loadStarboardCriteria().then(
+      (criteria) => { if (active) setStarboardCriteria(criteria); },
+      () => { if (active) setStarboardCriteria([]); },
+    );
+    return () => { active = false; };
+  }, [formOpen, loadStarboardCriteria]);
 
   /** 별빛보드 기준 하나를 평가요소로 덧붙인다(복사). 비어 있는 첫 칸이면 그 칸을 채운다. */
   const importStarboardCriterion = (criterionId: string) => {

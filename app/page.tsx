@@ -51,11 +51,11 @@ const features = [
 ];
 
 const titleBadges = [
-  { image: '/별빛새싹.png', name: '별빛 새싹', scale: 1.22 },
-  { image: '/별빛탐험가.png', name: '별빛 탐험가', scale: 0.9 },
-  { image: '/별빛기록자.png', name: '별빛 기록자', scale: 0.98 },
-  { image: '/별빛마스터.png', name: '별빛 마스터', scale: 1.56 },
-  { image: '/별빛전설.png', name: '별빛 전설', scale: 0.94 },
+  { image: '/badges/별빛새싹', name: '별빛 새싹', scale: 1.22 },
+  { image: '/badges/별빛탐험가', name: '별빛 탐험가', scale: 0.9 },
+  { image: '/badges/별빛기록자', name: '별빛 기록자', scale: 0.98 },
+  { image: '/badges/별빛마스터', name: '별빛 마스터', scale: 1.56 },
+  { image: '/badges/별빛전설', name: '별빛 전설', scale: 0.94 },
 ];
 
 const badgeImageBoxStyle = {
@@ -332,7 +332,10 @@ export default function HomePage() {
               <div style={badgeImageBoxStyle}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={badge.image}
+                  src={`${badge.image}-192.webp`}
+                  srcSet={`${badge.image}-192.webp 1x, ${badge.image}-384.webp 2x`}
+                  loading="lazy"
+                  decoding="async"
                   alt={badge.name}
                   style={{
                     ...badgeImageStyle,

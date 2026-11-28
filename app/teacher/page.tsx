@@ -15,6 +15,7 @@ import {
   useState,
   useRef,
 } from "react";
+import dynamic from "next/dynamic";
 import EmptyState from "@/components/ui/EmptyState";
 import Notice from "@/components/ui/Notice";
 import PageHeader from "@/components/ui/PageHeader";
@@ -28,7 +29,6 @@ import ClassDashboard, { type ClassDashboardData } from "@/components/teacher/Cl
 import { canSeeEvalFeedback } from "@/lib/features";
 import EvalDashboard from "@/components/teacher/EvalDashboard";
 import LearningDashboard from "@/components/teacher/LearningDashboard";
-import AiReportTab from "@/components/teacher/AiReportTab";
 import ClassSettings from "@/components/teacher/ClassSettings";
 import OperatorDashboard from "@/components/teacher/OperatorDashboard";
 import VoyageDashboard from "@/components/teacher/VoyageDashboard";
@@ -38,6 +38,7 @@ import GroupProjectTeacherPanel from "@/components/group-project/TeacherPanel";
 import StarboardPanel from "@/components/starboard/StarboardPanel";
 import { formatDateInSeoul } from "@/lib/date";
 import { api } from "@/lib/api-client";
+import type { Criterion } from "@/lib/starboard/criteria";
 import usePoll from "@/lib/use-poll";
 import {
   EMOTION_META,
@@ -45,6 +46,15 @@ import {
   EmotionType,
   ReactionType,
 } from "@/types/domain";
+
+const AiReportTab = dynamic(() => import("@/components/teacher/AiReportTab"), {
+  loading: () => (
+    <section className="card" role="status" aria-label="AI생성 화면 불러오는 중">
+      <h2>AI생성 · 교과발달상황</h2>
+      <div className="class-dashboard-skeleton-bar" style={{ height: 48 }} aria-hidden="true" />
+    </section>
+  ),
+});
 
 type LetterRow = {
   id: string;
@@ -155,6 +165,25 @@ export default function TeacherPage() {
   const [feeds, setFeeds] = useState<FeedItem[]>([]);
   const [feedDate, setFeedDate] = useState(() => formatDateInSeoul(new Date()));
   const [hasTeacherSession, setHasTeacherSession] = useState(false);
+  const criteriaRequest = useRef<Promise<Criterion[]> | null>(null);
+
+  // 별빛보드에서 기준을 편집할 수 있다. 다음 폼에서는 변경한 기준을 다시 읽는다.
+  useEffect(() => {
+    if (!hasTeacherSession || activeTab === "starBoard") criteriaRequest.current = null;
+  }, [hasTeacherSession, activeTab]);
+
+  const loadStarboardCriteria = useCallback(() => {
+    if (criteriaRequest.current) return criteriaRequest.current;
+    const request = api<{ criteria: Criterion[] }>("/api/starboard/criteria", {
+      headers: { "X-GP-Actor": "teacher" },
+      cache: "no-store",
+    }).then((data) => data.criteria);
+    criteriaRequest.current = request;
+    request.catch(() => {
+      if (criteriaRequest.current === request) criteriaRequest.current = null;
+    });
+    return request;
+  }, []);
 
   const [authLoading, setAuthLoading] = useState(false);
   const [classLoading, setClassLoading] = useState(false);
@@ -1665,7 +1694,7 @@ export default function TeacherPage() {
           )}
 
           {activeTab === "learning" && (
-            <LearningDashboard classId={selectedClassId} />
+            <LearningDashboard classId={selectedClassId} loadStarboardCriteria={loadStarboardCriteria} />
           )}
 
           {activeTab === "groupProject" && (
