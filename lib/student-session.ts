@@ -55,7 +55,7 @@ export async function requireStudentSession() {
   const { data: session, error } = await supabaseAdmin
     .from('student_sessions')
     .select(
-      'id,expires_at,students(id,name,student_number,class_id,classes(id,class_name,class_code,letters_enabled,teacher_id))'
+      'id,expires_at,students(id,name,student_number,class_id,classes(id,class_name,class_code,letters_enabled,growth_enabled,teacher_id))'
     )
     .eq('token_hash', tokenHash)
     .maybeSingle<SessionJoinRow>();
@@ -102,6 +102,8 @@ type SessionJoinRow = {
       class_name: string;
       class_code: string;
       letters_enabled: boolean | null;
+      /** 이번 주 나의 성장 학급 스위치(기본 꺼짐). lib/growth/server.ts의 requireGrowthStudent가 본다. */
+      growth_enabled: boolean | null;
       teacher_id: string;
     } | null;
   } | null;

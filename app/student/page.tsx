@@ -17,6 +17,7 @@ import Tabs from '@/components/ui/Tabs';
 import VoyageContent from '@/components/student/VoyageContent';
 import BookCard from '@/components/student/BookCard';
 import LearningContent from '@/components/student/LearningContent';
+import GrowthContent from '@/components/growth/GrowthContent';
 import GroupProjectStudentPanel from '@/components/group-project/StudentPanel';
 import StarboardPanel from '@/components/starboard/StarboardPanel';
 import { formatDateInSeoul } from '@/lib/date';
@@ -237,7 +238,7 @@ export default function StudentPage() {
   const [myFeed, setMyFeed] = useState<MyFeedRow>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<'voyage' | 'emotion' | 'learning' | 'groupProject' | 'starBoard' | 'eval' | 'relationship' | 'letters'>('voyage');
+  const [activeTab, setActiveTab] = useState<'voyage' | 'emotion' | 'learning' | 'growth' | 'groupProject' | 'starBoard' | 'eval' | 'relationship' | 'letters'>('voyage');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [evalReports, setEvalReports] = useState<EvalReportSummary[]>([]);
   const [evalReportsLoaded, setEvalReportsLoaded] = useState(false);
@@ -292,6 +293,8 @@ export default function StudentPage() {
   // 평가피드백(포트폴리오)은 관리자 선생님의 학급에만 열려 있습니다(lib/features.ts).
   // 서버가 학급 담임의 role을 보고 내려주는 값입니다.
   const [evalFeedbackEnabled, setEvalFeedbackEnabled] = useState(false);
+  // 나의 성장(주간 성장)은 선생님이 학급설정에서 켠 학급에만 보입니다(classes.growth_enabled, 기본 꺼짐).
+  const [growthEnabled, setGrowthEnabled] = useState(false);
   const [studentTitle, setStudentTitle] = useState('별빛 새싹');
   const [studentBadgeCount, setStudentBadgeCount] = useState(0);
   const [voyageSummary, setVoyageSummary] = useState<VoyageSummary | null>(null);
@@ -350,6 +353,11 @@ export default function StudentPage() {
     }
   }, [activeTab, evalFeedbackEnabled]);
 
+  // 선생님이 나의 성장을 끄면 탭에서 나옵니다(라우트도 403으로 막습니다).
+  useEffect(() => {
+    if (!growthEnabled && activeTab === 'growth') setActiveTab('voyage');
+  }, [activeTab, growthEnabled]);
+
   // 선생님이 별빛메일을 끄면 보던 편지·쓰던 편지를 모두 닫고 탭에서 나옵니다.
   // 다시 켜졌을 때 예전 목록이 남아 있지 않도록 불러온 상태도 비웁니다.
   useEffect(() => {
@@ -375,13 +383,14 @@ export default function StudentPage() {
    * 선생님이 설정을 바꾸면 학생이 새로고침하지 않아도 탭이 나타나거나 사라지게 합니다.
    */
   const syncClassSettings = async () => {
-    const data = await api<{ class: { lettersEnabled: boolean; evalFeedbackEnabled: boolean } }>('/api/auth/student/me');
+    const data = await api<{ class: { lettersEnabled: boolean; growthEnabled?: boolean; evalFeedbackEnabled: boolean } }>('/api/auth/student/me');
     const nextLettersEnabled = data.class.lettersEnabled ?? true;
     if (lettersEnabled && !nextLettersEnabled) {
       setMessage('선생님이 별빛메일을 잠시 꺼 두었어요.');
       clearNoticeLater();
     }
     setLettersEnabled(nextLettersEnabled);
+    setGrowthEnabled(data.class.growthEnabled ?? false);
     setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
   };
 
@@ -488,7 +497,7 @@ export default function StudentPage() {
     try {
       const data = await api<{
         student: { id: string; name: string; studentNumber: number };
-        class: { id: string; lettersEnabled: boolean; evalFeedbackEnabled: boolean };
+        class: { id: string; lettersEnabled: boolean; growthEnabled?: boolean; evalFeedbackEnabled: boolean };
       }>('/api/auth/student/login', {
         method: 'POST',
         body: JSON.stringify({
@@ -502,6 +511,7 @@ export default function StudentPage() {
       // 초기 데이터를 모두 불러온 뒤에야 대시보드를 보여준다(빈 화면으로 진입하지 않도록).
       setBootLoading(true);
       setLettersEnabled(data.class.lettersEnabled ?? true);
+      setGrowthEnabled(data.class.growthEnabled ?? false);
       setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
       const loginToday = getTodayInSeoul();
       setEmotionDate(loginToday);
@@ -872,11 +882,12 @@ export default function StudentPage() {
       try {
         const data = await api<{
           student: { id: string; name: string; studentNumber: number };
-          class: { id: string; lettersEnabled: boolean; evalFeedbackEnabled: boolean };
+          class: { id: string; lettersEnabled: boolean; growthEnabled?: boolean; evalFeedbackEnabled: boolean };
         }>('/api/auth/student/me');
         if (cancelled) return;
 
         setLettersEnabled(data.class.lettersEnabled ?? true);
+        setGrowthEnabled(data.class.growthEnabled ?? false);
         setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
         const loginToday = getTodayInSeoul();
         setEmotionDate(loginToday);
@@ -1230,6 +1241,8 @@ export default function StudentPage() {
                 { key: 'voyage', label: '별빛여행', icon: '🚀' },
                 { key: 'emotion', label: '마음일기', icon: '💜' },
                 { key: 'learning', label: '배움성찰', icon: '📚' },
+                // 나의 성장은 선생님이 학급설정에서 켠 학급에만 보입니다.
+                ...(growthEnabled ? [{ key: 'growth', label: '나의 성장', icon: '🌱' }] : []),
                 { key: 'groupProject', label: '프로젝트', icon: '🧩' },
                 { key: 'starBoard', label: '별빛보드', icon: '🗂️' },
                 // 평가피드백은 관리자 선생님의 학급에만 보입니다(lib/features.ts).
@@ -1243,7 +1256,7 @@ export default function StudentPage() {
               ]}
               value={activeTab}
               onChange={(key) => {
-                setActiveTab(key as 'voyage' | 'emotion' | 'learning' | 'groupProject' | 'starBoard' | 'eval' | 'relationship' | 'letters');
+                setActiveTab(key as 'voyage' | 'emotion' | 'learning' | 'growth' | 'groupProject' | 'starBoard' | 'eval' | 'relationship' | 'letters');
                 if (key === 'eval' && !evalReportsLoaded) loadEvalReports();
                 if (key === 'relationship' && !relationshipLoaded) loadRelationshipStatus();
                 if (key === 'letters') {
@@ -1646,6 +1659,8 @@ export default function StudentPage() {
           )}
 
           {activeTab === 'learning' && <LearningContent />}
+
+          {growthEnabled && activeTab === 'growth' && <GrowthContent />}
 
           {activeTab === 'groupProject' && <GroupProjectStudentPanel studentName={studentName} />}
           {activeTab === 'starBoard' && <StarboardPanel kind="student" />}

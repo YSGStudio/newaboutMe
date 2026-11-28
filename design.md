@@ -101,6 +101,16 @@
 
 > 새 감정 카테고리를 추가할 땐 **accent(진한 채도) + soft(거의 흰색에 가까운 틴트)** 한 쌍을 반드시 함께 정의합니다.
 
+**재사용: 나의 성장 영역 색** (`CATEGORY_VISUAL`, `lib/growth/types.ts`, 2026-11-29 승인) — 새 색을 만들지 않고 위 팔레트에서 5쌍을 빌려 씁니다. 카드에 `--growth-accent` / `--growth-soft`로 주입합니다.
+
+| 영역 | 아이콘 | 빌려 온 감정 색 |
+|---|---|---|
+| 학습과 참여 | 📚 | 기쁨/활력 `#f59e0b` / `#fff7d6` |
+| 자기관리와 책임 | 🗓️ | 불안/긴장 `#8b5cf6` / `#f3efff` |
+| 소통과 협력 | 🤝 | 사회적 감정 `#14b8a6` / `#eafbf7` |
+| 성장과 도전 | 🚀 | 슬픔/무기력 `#3b82f6` / `#edf6ff` |
+| 마음과 생활 | 💗 | 애정/유대 `#ec4899` / `#fff0f6` |
+
 ---
 
 ## 3. 타이포그래피
@@ -426,6 +436,21 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 - **학생 배움성찰 창** — 책을 누르면 읽기 화면부터. 닫기 옆 ✏️ 수정하기(`ghost`)를 누르면 결과물 올리기·자기점검 쓰기가 열리고 버튼은 📖 읽기(`outline`)로 바뀐다. 성찰을 저장하면 읽기 화면으로 돌아간다
 - **상단 헤더 없음** — 별빛보드 탭에서는 교사·학생 화면 모두 `PageHeader`를 그리지 않고, 학생 화면의 별빛 캐릭터·현재 향하는 곳·뱃지 배너도 그리지 않는다(작업 화면을 넓게 쓰려고). 학생 로그아웃은 다른 탭으로 옮겨 가서 한다
 - **학생의 평가 기준 보기** — 학생 화면에는 작업장 위 평가 기준 칸(`CriteriaPanel`)·선생님 평가 칸을 따로 두지 않는다. 자기 섹션 머리의 📊(`is-active`로 반전)를 누르면 섹션 안에 `.sb-column-review`(금색 테두리 `#ffe47b` · `#fffdf5` 배경)가 펼쳐져 기준별 단계 문장(잘함→노력요함, 선생님이 고른 단계는 `--primary` 링), 선생님·친구 별점, 선생님 한마디를 칸 폭에 맞춰 세로로 보여 준다. 자기 섹션이 없는 보드에서만 예전 칸을 보여 준다
+
+### 6.3.4 이번 주 나의 성장 — 주간 목표 · 성찰 4단계 (2026-11-29 승인)
+
+`components/growth/*`(학생 탭 "나의 성장") · `components/teacher/GrowthBehaviorSettings.tsx`(학급설정 > 나의 성장). CSS는 `globals.css`의 "이번 주 나의 성장 · 학생" 섹션(`.growth-` 접두사). 학생 화면은 **본문 18px · 선택 버튼 48px 이상**(초등 저학년 터치).
+- `.growth-panel` — 탭 루트. `font-size: 18px`, 세로 16px 간격
+- `.growth-week-card` — 첫 화면 머리. §2.4 우주여행 히어로 딥스페이스 그라디언트 + 별점, "THIS WEEK" 금색 키커 + 주차(`N월 M주차 (MM.DD ~ MM.DD)`), 오른쪽 `.growth-status` pill(기본 라일락 / `.is-doing` 배움성찰 "평가 대기" 노랑 / `.is-done` 성공 초록)
+- `.growth-category` — 영역 카드. 흰색 → `--growth-soft` 그라디언트, 테두리는 accent 35%를 `--border`에 섞음. 머리 `.growth-category-head` + 40px 아이콘 상자 `.growth-category-icon`
+- **응답 선택 줄** — `.growth-behavior`(문항, 점선 구분) 아래 `.growth-choices` 4칸(640px 이하 2×2). `button.growth-choice`는 이모지 + 문장, 고르면 `.is-selected`(accent 테두리 + soft 배경 + 3px 링). `role="radio"` / `aria-checked`. 목표 돌아보기도 같은 줄을 쓴다
+- 진행 표시 — 기존 `.progress-track` + `.growth-steps`("2/4 · 목표 돌아보기") + 저장 상태 `.growth-save-state`(저장 중 / 저장됨 ✓ / `.is-error` 저장 실패 + `button.growth-retry`)
+- 성찰일기 추천 — `button.growth-chip`(라일락 점선 pill, 누르면 입력칸에 문장 추가). 후보가 없으면 칩 줄을 그리지 않는다
+- 목표 고르기 — `.growth-picked`(금색 `#ffe47b` 테두리 + 크림, 고른 목표 목록 + `button.growth-remove` + 직접 쓰기 `.growth-custom`) 아래 추천 묶음. 추천 목표는 `button.growth-goal-option`(＋ 원 → 고르면 보라 ✓ 원 + `.is-selected`)
+- 하단 동작 `.growth-actions`(52px, 이전/다음·저장), 기록 목록 `button.growth-history-item`, 행동 응답 표 `.growth-response-table`, 완료 화면 `.growth-done`
+- **점수·평균·순위는 그리지 않는다**(자기평가는 이모지와 문장으로만)
+- 교사 문항 창은 학급설정의 다른 섹션처럼 인라인 스타일 행 + `FeatureToggle`과 같은 스위치, 영역 카드만 `.growth-category`를 재사용한다
+- `prefers-reduced-motion`에서 선택 버튼·칩 전환을 끈다
 
 ### 6.4 로그인 — 좌 일러스트 / 우 폼
 

@@ -24,6 +24,7 @@ const PARENT: Record<string, Record<string, string>> = {
 /** 부모 테이블 → 자식 목록 FK */
 const CHILD: Record<string, Record<string, string>> = {
   gp_tasks: { gp_task_assignees: 'task_id' },
+  weekly_growth: { weekly_goals: 'weekly_growth_id' },
 };
 
 type Embed = { table: string; inner: boolean; children: Embed[] };
@@ -182,6 +183,13 @@ class Query implements PromiseLike<Result> {
   }
   eq(p: string, v: unknown) {
     return this.add(p, (x) => x === v);
+  }
+  is(p: string, v: null) {
+    return this.add(p, (x) => (x ?? null) === v);
+  }
+  /** 타입 힌트용 — 결과에는 영향이 없다. */
+  returns() {
+    return this;
   }
   neq(p: string, v: unknown) {
     return this.add(p, (x) => x !== v);

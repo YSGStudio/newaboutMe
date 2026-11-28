@@ -79,6 +79,8 @@ type ClassItem = {
   letters_enabled: boolean;
   /** 우리 반 항해 지도 — 학생이 친구들의 우주선 위치를 볼 수 있는지. */
   voyage_map_enabled: boolean;
+  /** 이번 주 나의 성장 — 학생 화면에 탭을 보일지(기본 꺼짐). */
+  growth_enabled: boolean;
 };
 
 type StudentItem = {
@@ -140,7 +142,7 @@ export default function TeacherPage() {
     | "operator"
   >("dashboard");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<"roster" | "letters" | "voyage" | "badges" | "titles">("roster");
+  const [settingsSection, setSettingsSection] = useState<"roster" | "letters" | "voyage" | "growth" | "badges" | "titles">("roster");
 
   // 교사 역할 정보
   const [teacherRole, setTeacherRole] = useState<TeacherRole>("general");
@@ -431,10 +433,10 @@ export default function TeacherPage() {
     }
   };
 
-  /** 학급 기능(별빛메일 · 우리 반 항해 지도)을 켜고 끈다. */
+  /** 학급 기능(별빛메일 · 우리 반 항해 지도 · 나의 성장)을 켜고 끈다. */
   const onToggleClassFeature = async (
     classId: string,
-    feature: "letters_enabled" | "voyage_map_enabled",
+    feature: "letters_enabled" | "voyage_map_enabled" | "growth_enabled",
     current: boolean
   ) => {
     const next = !current;
@@ -788,6 +790,7 @@ export default function TeacherPage() {
                           { key: "roster", label: "학생명단", icon: "🧑‍🚀" },
                           { key: "letters", label: "별빛메일", icon: "💌" },
                           { key: "voyage", label: "별빛여행", icon: "🚀" },
+                          { key: "growth", label: "나의 성장", icon: "🌱" },
                           { key: "badges", label: "뱃지설정", icon: "🏅" },
                           { key: "titles", label: "별빛단계", icon: "✨" },
                         ]}
@@ -2109,6 +2112,9 @@ export default function TeacherPage() {
                 voyageMapEnabled={selectedClass?.voyage_map_enabled}
                 voyageMapToggling={togglingClassFeature === `${selectedClassId}:voyage_map_enabled`}
                 onToggleVoyageMap={selectedClass ? () => onToggleClassFeature(selectedClass.id, "voyage_map_enabled", selectedClass.voyage_map_enabled) : undefined}
+                growthEnabled={selectedClass?.growth_enabled}
+                growthToggling={togglingClassFeature === `${selectedClassId}:growth_enabled`}
+                onToggleGrowth={selectedClass ? () => onToggleClassFeature(selectedClass.id, "growth_enabled", selectedClass.growth_enabled) : undefined}
                 onOpenClassManagement={() => setActiveTab("class")}
                 onRosterChanged={() => selectedClassId && loadStudents(selectedClassId)}
                 renderClassManagement={() => renderClassManagement({ hideNav: true })}

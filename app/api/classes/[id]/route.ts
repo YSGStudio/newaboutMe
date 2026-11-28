@@ -22,11 +22,11 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: '학급 접근 권한이 없습니다.' }, { status: 403 });
   }
 
-  // 학급 기능 켜기/끄기 — 별빛메일(letters_enabled)과 우리 반 항해 지도(voyage_map_enabled).
+  // 학급 기능 켜기/끄기 — 별빛메일(letters_enabled) · 우리 반 항해 지도(voyage_map_enabled) · 나의 성장(growth_enabled).
   // 한 번에 하나 이상 보내야 하고, 보낸 값은 모두 boolean이어야 한다.
   const body = await req.json();
-  const updates: { letters_enabled?: boolean; voyage_map_enabled?: boolean } = {};
-  for (const key of ['letters_enabled', 'voyage_map_enabled'] as const) {
+  const updates: { letters_enabled?: boolean; voyage_map_enabled?: boolean; growth_enabled?: boolean } = {};
+  for (const key of ['letters_enabled', 'voyage_map_enabled', 'growth_enabled'] as const) {
     if (body?.[key] === undefined) continue;
     if (typeof body[key] !== 'boolean') {
       return NextResponse.json({ error: `${key} 값은 true 또는 false여야 합니다.` }, { status: 400 });
@@ -35,7 +35,7 @@ export async function PATCH(req: Request, { params }: Params) {
   }
 
   if (Object.keys(updates).length === 0) {
-    return NextResponse.json({ error: 'letters_enabled 또는 voyage_map_enabled 값이 필요합니다.' }, { status: 400 });
+    return NextResponse.json({ error: 'letters_enabled · voyage_map_enabled · growth_enabled 중 하나가 필요합니다.' }, { status: 400 });
   }
 
   const { error } = await supabaseAdmin

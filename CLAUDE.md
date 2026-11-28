@@ -201,3 +201,13 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 ### 다른 기능을 내릴 때도 같은 방식으로
 
 지우지 않고 화면에서만 내리고 싶으면 `lib/features.ts`에 플래그를 추가하고, **왜 내렸는지와 되돌리는 방법을 주석으로 함께 남깁니다.** 플래그 없이 코드를 주석 처리하거나 지우지 않습니다.
+
+## 이번 주 나의 성장 (주간 성장, 2026-11-29)
+
+PRD: `.dev/thisweek/`. 학생 탭 "나의 성장"(`components/growth/*`), 라우트 `app/api/growth/**`(학생) · `app/api/teacher/growth-behaviors/**`(교사), 로직 `lib/growth/*`.
+
+- **학급 스위치 `classes.growth_enabled`(기본 꺼짐)** — 교사가 학급설정 > 나의 성장에서 켜야 학생 탭이 보인다. 학생 라우트는 `requireGrowthStudent()`가 꺼진 학급을 403으로 막는다.
+- **행동 문항은 학급별** — `growth_behaviors.class_id IS NULL` 20행이 기본 틀, 학급이 처음 쓰일 때 학급 몫으로 복사(`template_id`). 교사는 학급 몫만 켜고/끄고/고치고/추가한다. 지우기는 `archived_at`(행은 남김 — 지난 응답이 가리킨다). 기본 틀은 화면에서 못 고친다.
+- **새 테이블 6개는 모두 RLS deny-all**(정책 없음). PRD는 학생 RLS를 가정했지만 학생은 `auth.uid()`가 NULL이라 라우트가 소유를 확인한다.
+- 주차·잠금 규칙은 `lib/growth/week.ts` 한 곳(이번 주 + 지난주 미완료는 다음 주 월요일까지).
+- 미응답은 `weekly_behavior_responses` 행 없음(`rarely`와 다름). 2단계 그래프가 이 구분을 쓴다.

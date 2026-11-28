@@ -34,7 +34,7 @@ export async function POST(req: Request) {
 
   const { data: classRow } = await supabaseAdmin
     .from('classes')
-    .select('id,class_name,class_code,letters_enabled,teacher_id')
+    .select('id,class_name,class_code,letters_enabled,growth_enabled,teacher_id')
     .eq('class_code', classCode)
     .maybeSingle();
 
@@ -105,6 +105,7 @@ export async function POST(req: Request) {
       className: classRow.class_name,
       classCode: classRow.class_code,
       lettersEnabled: classRow.letters_enabled,
+      growthEnabled: classRow.growth_enabled === true,
       evalFeedbackEnabled
     }
   });
