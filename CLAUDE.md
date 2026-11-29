@@ -80,6 +80,10 @@ create policy "<table>_owner_update" on public.<table>
 
 INSERT는 `WITH CHECK`만, DELETE는 `USING`만 갖는다.
 
+**6. students와 classes를 함께 FK로 가리키는 테이블은 두 FK 열을 PK에 같이 넣지 않는다.**
+
+PostgREST가 그 테이블을 students↔classes 다대다 중간 테이블로 보고, 앱 곳곳의 `students(... classes(...))` 임베드가 PGRST201(관계가 둘)로 실패한다. 2026-11-29 `weekly_growth_feedback`이 이 모양이라 학생 세션 확인이 깨져 모든 학생 API가 401이 됐다(`20261129_weekly_growth_feedback_drop_class_fk.sql`로 class_id FK를 빼서 수정). 새 테이블을 만든 뒤에는 `lib/student-session.ts`의 세션 조회 select를 한 번 돌려 본다.
+
 **5. 마이그레이션에 RLS enabled와 policy SQL이 같이 들어갔는지 확인한다.**
 
 정책을 대시보드에서 손으로 만들면 저장소에 흔적이 없고, 리뷰도 재현도 안 된다. 테이블 생성 · `enable row level security` · 정책이 **한 파일 안에** 있어야 한다.
@@ -165,7 +169,7 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 |---|---|
 | `app/teacher/page.tsx` | `evalFeedbackVisible = canSeeEvalFeedback(teacherRole)`. 거짓이면 `평가피드백` 탭이 `items`에서 빠지고 렌더링도 막힘, `activeTab`이 `eval`이면 `dashboard`로 되돌림 |
 | `app/student/page.tsx` | 서버가 내려준 `evalFeedbackEnabled`. 거짓이면 `포트폴리오` 탭이 `items`에서 빠지고 렌더링도 막힘, `activeTab`이 `eval`이면 `voyage`로 되돌림 |
-| `components/teacher/StatsDashboard.tsx` | `showEval` prop. 거짓이면 화면의 평가 요약 타일·섹션이 빠지고, `/api/eval/**`도 호출하지 않음. PDF 내보내기에는 `showEval`과 무관하게 평가 블록을 넣지 않음 |
+| `components/teacher/StatsDashboard.tsx` | 성장리포트에서 평가 현황 섹션·타일을 뺐다(2026-11-29 사용자 요청). `/api/eval/**`를 부르지 않고 `showEval` prop도 없다 |
 | `lib/eval-access.ts` | 라우트용 가드 — `denyEvalTeacher(teacher)` · `denyEvalStudent(classes.teacher_id)` |
 | `app/api/eval/**` | 모든 라우트가 인증 직후 위 가드로 403을 돌려줌 |
 
@@ -183,7 +187,7 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 
 1. **백업** — `eval_*` 7개 테이블과 `eval-images` 버킷을 내보내 보관합니다.
    `eval_rubrics` · `eval_reports` · `eval_report_items` · `eval_report_images` · `eval_report_links` · `eval_reflections` · `eval_parent_comments`
-2. **화면** — `components/teacher/EvalDashboard.tsx` 삭제, 두 페이지에서 `eval` 탭 분기와 플래그 참조 제거, `StatsDashboard`의 `showEval` prop과 학생 세션 응답의 `evalFeedbackEnabled` 정리
+2. **화면** — `components/teacher/EvalDashboard.tsx` 삭제, 두 페이지에서 `eval` 탭 분기와 플래그 참조 제거, 학생 세션 응답의 `evalFeedbackEnabled` 정리
 3. **라우트** — `app/api/eval/**`와 `lib/eval-access.ts` 삭제
 4. **뱃지** — `lib/badges.ts`에서 `eval_reflections` 집계를 빼고 배움성찰만 세도록 정리. **이 시점부터 과거 평가피드백 성찰이 뱃지 계산에서 사라지므로**, 이미 지급된 뱃지가 회수되지 않는지 먼저 확인합니다
 5. **문서** — 개인정보처리방침·이용약관의 수집 항목에서 평가 기록 관련 문구를 정리
@@ -218,3 +222,5 @@ PRD: `.dev/thisweek/`. 학생 탭 "성장로그"(`components/growth/*`), 라우�
 - 학생 행동 체크는 영역 탭(Tabs)으로 넘기며 고르고, 선택지에 점수(🌟3 · 🙂2 · 🌱1 · ➖없음)와 영역별 "내 점수"(평균)가 보인다 — PRD R29(학생에게 점수 비노출)를 2026-11-29 사용자 요청으로 바꿨다. 다른 학생 점수·순위는 학생 화면에 내보내지 않는다.
 - 교사 탭 "성장로그"(`components/teacher/GrowthClassBoard.tsx`, `GET /api/teacher/growth/[classId]?week=`)에서 학생별 체크·점수(3점 만점)를 본다.
 - 대시보드(`lib/class-dashboard-data.ts`)는 켠 학급에서만 "살펴볼 학생"에 `growth_low`(최근 자기평가 평균 ≤ 1.5)·`growth_missing`(지난주 성찰을 시작하고 못 끝냄)을, 참여 현황에 이번 주 성찰 완료율(주간 목표를 켜면 목표 설정률도)을 더한다. 기준은 `lib/growth/insights.ts`의 `GROWTH_WATCH_RULES` 한 곳.
+- **성장리포트·AI 반영** — 성장리포트 상세 창·PDF에 "🌱 성장로그" 섹션(기간 참여·완료 주, 평균, 주차별 점수·성찰일기). 집계는 `lib/growth/report.ts`의 `buildStudentGrowthLog` 한 곳이고, 교사 라우트 `GET /api/teacher/growth/student/[studentId]?period=`와 AI 입력(`lib/ai/growthReportData.ts`)이 같이 쓴다. AI 성장 리포트는 ② 지금의 모습에 `growthLogInsight`를 내고 `ai_growth_reports.growth_log_insight`에 저장한다(마이그레이션 `20261129_ai_growth_reports_growth_log.sql`). 성장로그 점수는 자기평가라 프롬프트가 단정하지 않게 지시한다.
+- **주간 피드백** — 교사 성장로그 탭의 학생 카드에서 그 주 피드백을 쓰고 고친다(`PUT /api/teacher/growth/student/[studentId]/feedback/[weekStart]`, 담당 학생·성장로그를 켠 학급·이번 주까지만). `weekly_growth_feedback`(학생·학급·주차당 1건, RLS deny-all)에 저장하고, 학생은 첫 화면(이번 주·지난주)과 기록 상세에서 읽기만 한다. 학생이 기록을 안 남긴 주에도 쓸 수 있다.
