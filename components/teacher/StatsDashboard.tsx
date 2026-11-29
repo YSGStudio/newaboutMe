@@ -2,7 +2,7 @@
 
 /**
  * StatsDashboard — "성장리포트" 탭
- * 학생별 통계(감정 분포, 배움성찰 현황)를 카드로 보여주고,
+ * 학생별 통계(감정 분포, 배움성찰 현황, 성장로그)를 카드로 보여주고,
  * AI 성장 리포트(총평·영역별 인사이트·홀란드 성향을 한 번에 생성)를 개별 학생에 대해 실행하며,
  * 개별/전체 PDF로 내보냅니다.
  * "전체 리포트 내보내기"와 "전체 분석하기"는 유료(PRO) 전용 — canBatchAnalyze prop으로 잠급니다.
@@ -15,6 +15,17 @@ import { EMOTION_META, EmotionType } from '@/types/domain';
 import { SUBJECT_COLOR, DEFAULT_SUBJECT_COLOR } from '@/lib/subjects';
 import { GRADES, GRADE_COLOR as LEARNING_GRADE_COLOR, GRADE_LABEL as LEARNING_GRADE_LABEL, STATUS_COLOR, TEACHER_STATUS_LABEL, type Grade, type LearningStatus } from '@/lib/learning';
 import { api, apiPost } from '@/lib/api-client';
+import { formatScore } from '@/lib/growth/insights';
+import { REFLECTION_QUESTIONS } from '@/lib/growth/types';
+
+/** 성장로그 주차 상태 — 교사 화면 문체(명사형). 학생 화면의 STATUS_LABEL(해요체)과 따로 둔다. */
+const GROWTH_STATUS_LABEL: Record<string, string> = {
+  none: '기록 없음',
+  goals_set: '목표만 설정',
+  reflecting: '성찰 중',
+  completed: '성찰 완료',
+};
+import type { GrowthLogReport } from '@/lib/growth/report';
 
 type StudentItem = {
   id: string;
@@ -47,16 +58,6 @@ type StudentSnapshot = {
     distribution: EmotionDistributionItem[];
   };
 };
-
-type EvalReportSummary = {
-  id: string;
-  title: string;
-  created_at: string;
-  eval_report_items: { id: string; grade: string; sort_order: number; rubric_subject_snapshot: string | null }[];
-};
-
-const getReportSubject = (r: EvalReportSummary): string | null =>
-  [...r.eval_report_items].sort((a, b) => a.sort_order - b.sort_order)[0]?.rubric_subject_snapshot ?? null;
 
 /**
  * 배움성찰 현황 — GET /api/learning/student/[studentId] 응답.
@@ -93,7 +94,10 @@ const learningSubmittedCount = (summary: LearningReport['summary']) => summary.s
 /** 배움성찰 블록 강조색 — 평가피드백이 쓰던 주황 계열 자리를 그대로 물려받는다. */
 const LEARNING_ACCENT = '#ea580c';
 
-type ClassAiResultItem = { snap: StudentSnapshot; learning: LearningReport | null; ai: GrowthAiResult | null; aiError?: string };
+type ClassAiResultItem = { snap: StudentSnapshot; learning: LearningReport | null; growth: GrowthLogReport; ai: GrowthAiResult | null; aiError?: string };
+
+/** 성장로그 강조색 — 감정 팔레트의 "사회적 감정" 청록(§2.5)을 빌려 쓴다. */
+const GROWTH_ACCENT = '#14b8a6';
 
 /** 홀란드 성향 — 통합 리포트의 ③ 앞으로 파트. 근거가 부족하면 AI가 생략하므로 null일 수 있습니다. */
 type HollandResult = {
@@ -116,6 +120,8 @@ type GrowthAiResult = {
   emotionInsight: string;
   // 배움성찰 기록이 없는 학급도 있어 AI가 생략할 수 있다.
   learningInsight?: string;
+  // 성장로그 기록이 없으면 AI가 생략한다.
+  growthLogInsight?: string;
   growthSuggestion: string;
   holland?: HollandResult | null;
   generatedAt: string;
@@ -169,9 +175,50 @@ const PDF_STYLES = `
   @media print { body { padding: 0; } }
 `;
 
+/** 상세 화면과 인쇄에서 같은 성장로그 요약과 주차별 항목을 사용합니다. */
+function growthLogRows(report: GrowthLogReport) {
+  const scores = (summary: GrowthLogReport['summary'] | GrowthLogReport['weeks'][number]) => [
+    `전체 평균 ${formatScore(summary.overall)} / 3`,
+    ...report.categories.map(({ id, name }) => `${name} ${formatScore(summary.categories[id] ?? null)}`),
+  ].join(' · ');
+  return [
+    {
+      title: `참여 ${report.summary.weekCount}주 · 완료 ${report.summary.completedCount}주`,
+      lines: report.weeks.length ? [
+        scores(report.summary),
+        ...(report.strengths.length ? [`자주 한 행동 · ${report.strengths.join(' / ')}`] : []),
+        ...(report.struggles.length ? [`거의 안 한 행동 · ${report.struggles.join(' / ')}`] : []),
+      ] : ['이 기간에 성장로그 기록이 없어요.'],
+    },
+    ...report.weeks.map((week) => ({
+      title: `${week.label} · ${GROWTH_STATUS_LABEL[week.status] ?? week.status} · 체크 ${week.answered}/${week.total}`,
+      lines: [
+        scores(week),
+        ...REFLECTION_QUESTIONS.filter(({ key }) => week.reflection[key].trim())
+          .map(({ key, label }) => `${label} · ${week.reflection[key]}`),
+      ],
+    })),
+  ];
+}
+
+function GrowthLogSection({ report }: { report: GrowthLogReport }) {
+  return (
+    <section className="card" style={{ borderColor: GROWTH_ACCENT }}>
+      <h3 className="growth-section-title"><span aria-hidden="true">🌱</span> 성장로그</h3>
+      {growthLogRows(report).map(({ title, lines }) => (
+        <div className="growth-board-block" key={title} style={{ overflowWrap: 'anywhere' }}>
+          <h4>{title}</h4>
+          {lines.map((line, index) => <p key={index} style={{ whiteSpace: 'pre-wrap' }}>{line}</p>)}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 const buildStudentHtmlBlock = (
   snap: StudentSnapshot,
   learning: LearningReport | null,
+  growth: GrowthLogReport | null,
 ): string => {
   // ── 감정 ──
   const topEmotions = [...snap.emotions.distribution].filter((d) => d.count > 0).sort((a, b) => b.ratio - a.ratio).slice(0, 5);
@@ -250,10 +297,22 @@ const buildStudentHtmlBlock = (
       </div>
     </div>`;
 
+  const showGrowth = growth && (growth.enabled || growth.weeks.length > 0);
+  const growthHtml = showGrowth ? `
+    <section style="border:1px solid ${GROWTH_ACCENT};border-radius:12px;padding:12px 14px;margin-top:8px">
+      <h3 style="margin:0 0 8px;font-size:14px">🌱 성장로그</h3>
+      ${growthLogRows(growth).map(({ title, lines }) => `
+        <div style="break-inside:avoid;margin-bottom:8px;font-size:13px;overflow-wrap:anywhere">
+          <strong>${escapeHtml(title)}</strong>
+          ${lines.map((line) => `<p style="margin:3px 0;white-space:pre-wrap">${escapeHtml(line)}</p>`).join('')}
+        </div>`).join('')}
+    </section>` : '';
+
   return `
     <div style="display:flex;gap:8px;margin-bottom:10px">
       ${summaryTile('💭', `${snap.emotions.totalFeeds}건`, '감정 기록', '#7c3aed')}
       ${summaryTile('📚', `${learningSubmittedCount(learningSummary)}건`, '배움성찰', LEARNING_ACCENT)}
+      ${showGrowth ? summaryTile('🌱', `${growth.summary.weekCount}주`, '성장로그', GROWTH_ACCENT) : ''}
     </div>
     <div style="background:#f5f3ff;border-radius:12px;padding:12px 14px 10px;margin-bottom:8px">
       <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px">
@@ -270,7 +329,8 @@ const buildStudentHtmlBlock = (
         <span style="margin-left:auto;font-size:12px;color:${LEARNING_ACCENT};font-weight:700">제출 ${learningSubmittedCount(learningSummary)}/${learningSummary.total}</span>
       </div>
       ${learningInnerHtml}
-    </div>`;
+    </div>
+    ${growthHtml}`;
 };
 
 /**
@@ -348,8 +408,9 @@ const buildAiSectionHtml = (ai: GrowthAiResult | null, errorMessage?: string): s
       </div>
       ${summaryHtml}
       ${partLabel('② 지금의 모습')}
-      ${insightCard('감정 패턴 인사이트', ai.emotionInsight, '#7c3aed')}
+      ${ai.emotionInsight ? insightCard('감정 패턴 인사이트', ai.emotionInsight, '#7c3aed') : ''}
       ${ai.learningInsight ? insightCard('배움성찰 인사이트', ai.learningInsight, LEARNING_ACCENT) : ''}
+      ${ai.growthLogInsight ? insightCard('성장로그 인사이트', ai.growthLogInsight, GROWTH_ACCENT) : ''}
       ${partLabel('③ 앞으로')}
       ${hollandHtml}
       ${insightCard('맞춤 성장 제언', ai.growthSuggestion, '#0284c7')}
@@ -393,8 +454,6 @@ function EmotionDonutChart({ distribution, totalFeeds }: { distribution: Emotion
   );
 }
 
-const GRADE_COLOR: Record<string, string> = { high: '#16a34a', mid: '#d97706', low: '#dc2626' };
-const GRADE_BG: Record<string, string> = { high: '#dcfce7', mid: '#fef9c3', low: '#fee2e2' };
 
 function SummaryTile({ icon, label, value, accent }: { icon: string; label: string; value: string; accent: string }) {
   return (
@@ -412,9 +471,10 @@ function SummaryTile({ icon, label, value, accent }: { icon: string; label: stri
 }
 
 /** ② 지금의 모습 — 자료 출처별 인사이트 두 블록. 배움성찰은 기록이 없으면 AI가 생략합니다. */
-const AI_NOW_SECTIONS: { key: keyof Pick<GrowthAiResult, 'emotionInsight' | 'learningInsight'>; label: string; accent: string }[] = [
+const AI_NOW_SECTIONS: { key: keyof Pick<GrowthAiResult, 'emotionInsight' | 'learningInsight' | 'growthLogInsight'>; label: string; accent: string }[] = [
   { key: 'emotionInsight', label: '감정 패턴 인사이트', accent: '#7c3aed' },
   { key: 'learningInsight', label: '배움성찰 인사이트', accent: LEARNING_ACCENT },
+  { key: 'growthLogInsight', label: '성장로그 인사이트', accent: GROWTH_ACCENT },
 ];
 
 /** 맞춤 성장 제언 — ③ 앞으로의 마지막 블록이라 위 목록과 분리해 둡니다. */
@@ -508,66 +568,6 @@ function LearningSection({ report }: { report: LearningReport | null }) {
                     {TEACHER_STATUS_LABEL[item.status]}
                   </span>
                   <span style={{ fontSize: 12, color: '#94a3b8', flexShrink: 0 }}>{dateLabel}</span>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function EvalSection({ reports, loading }: { reports: EvalReportSummary[]; loading: boolean }) {
-  if (loading) return (
-    <div style={{ background: '#fff7ed', borderRadius: 12, padding: '12px 14px 10px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-        <span style={{ fontSize: 14 }}>⭐</span>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#9a3412' }}>평가 현황</h3>
-      </div>
-      <p style={{ color: '#6b7280', fontSize: 13, margin: 0 }}>불러오는 중...</p>
-    </div>
-  );
-
-  const gradeCount = { high: 0, mid: 0, low: 0 };
-  reports.forEach((r) => r.eval_report_items.forEach((item) => {
-    if (item.grade in gradeCount) gradeCount[item.grade as keyof typeof gradeCount]++;
-  }));
-
-  return (
-    <div style={{ background: '#fff7ed', borderRadius: 12, padding: '12px 14px 10px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-        <span style={{ fontSize: 14 }}>⭐</span>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#9a3412' }}>평가 현황</h3>
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: '#ea580c', fontWeight: 700 }}>총 {reports.length}건</span>
-      </div>
-      {reports.length === 0 ? (
-        <p style={{ color: '#6b7280', fontSize: 13, margin: 0 }}>작성된 평가가 없어요.</p>
-      ) : (
-        <>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-            {gradeCount.high > 0 && <span style={{ flex: 1, textAlign: 'center', fontSize: 12, fontWeight: 800, padding: '6px 0', borderRadius: 8, background: GRADE_BG.high, color: GRADE_COLOR.high }}>잘함 {gradeCount.high}</span>}
-            {gradeCount.mid  > 0 && <span style={{ flex: 1, textAlign: 'center', fontSize: 12, fontWeight: 800, padding: '6px 0', borderRadius: 8, background: GRADE_BG.mid,  color: GRADE_COLOR.mid  }}>보통 {gradeCount.mid}</span>}
-            {gradeCount.low  > 0 && <span style={{ flex: 1, textAlign: 'center', fontSize: 12, fontWeight: 800, padding: '6px 0', borderRadius: 8, background: GRADE_BG.low,  color: GRADE_COLOR.low  }}>노력 {gradeCount.low}</span>}
-          </div>
-          <div style={{ display: 'grid', gap: 6, maxHeight: 360, overflowY: 'auto', paddingRight: 2 }}>
-            {reports.map((r) => {
-              const gc = { high: 0, mid: 0, low: 0 };
-              r.eval_report_items.forEach((item) => { if (item.grade in gc) gc[item.grade as keyof typeof gc]++; });
-              const subject = getReportSubject(r);
-              const accent = (subject && SUBJECT_COLOR[subject]) ?? DEFAULT_SUBJECT_COLOR;
-              return (
-                <div key={r.id} style={{ background: '#fff', borderRadius: 8, padding: '8px 10px', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.05)', borderLeft: `4px solid ${accent}` }}>
-                  {subject && (
-                    <span style={{ fontSize: 11, fontWeight: 700, color: accent, background: `${accent}1a`, borderRadius: 5, padding: '2px 6px', flexShrink: 0 }}>{subject}</span>
-                  )}
-                  <span style={{ fontSize: 13, color: '#1e293b', fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
-                  <span style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                    {gc.high > 0 && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: GRADE_BG.high, color: GRADE_COLOR.high }}>잘함 {gc.high}</span>}
-                    {gc.mid  > 0 && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: GRADE_BG.mid,  color: GRADE_COLOR.mid  }}>보통 {gc.mid}</span>}
-                    {gc.low  > 0 && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20, background: GRADE_BG.low,  color: GRADE_COLOR.low  }}>노력 {gc.low}</span>}
-                  </span>
-                  <span style={{ fontSize: 12, color: '#94a3b8', flexShrink: 0 }}>{new Date(r.created_at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</span>
                 </div>
               );
             })}
@@ -753,7 +753,7 @@ function ProBadge() {
   );
 }
 
-export default function StatsDashboard({ classId, students, className, canBatchAnalyze = false, showEval = false, onAiUsageChanged }: { classId: string; students: StudentItem[]; className?: string; canBatchAnalyze?: boolean; showEval?: boolean; onAiUsageChanged?: () => void }) {
+export default function StatsDashboard({ classId, students, className, canBatchAnalyze = false, onAiUsageChanged }: { classId: string; students: StudentItem[]; className?: string; canBatchAnalyze?: boolean; onAiUsageChanged?: () => void }) {
   const { confirm, confirmDialog } = useConfirm();
   const [period, setPeriod] = useState<Period>('month');
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -761,9 +761,8 @@ export default function StatsDashboard({ classId, students, className, canBatchA
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [snapshot, setSnapshot] = useState<StudentSnapshot | null>(null);
-  const [evalReports, setEvalReports] = useState<EvalReportSummary[]>([]);
-  const [evalLoading, setEvalLoading] = useState(false);
   const [learningReport, setLearningReport] = useState<LearningReport | null>(null);
+  const [growthLog, setGrowthLog] = useState<GrowthLogReport | null>(null);
   const [exportAllLoading, setExportAllLoading] = useState(false);
 
   // AI 성장 리포트 (개별 학생, 모달) — 성향 분석까지 이 하나에 담긴다
@@ -785,35 +784,32 @@ export default function StatsDashboard({ classId, students, className, canBatchA
 
     const load = async () => {
       setDetailLoading(true);
-      setEvalLoading(true);
       setDetailError('');
       try {
-        // 평가피드백은 관리자 계정에만 열려 있다(lib/features.ts). 그 밖에는 불러오지 않는다.
-        const [snapshotData, evalData, learningData, growthData] = await Promise.all([
+        // 평가 현황 섹션은 2026-11-29 사용자 요청으로 성장리포트에서 뺐다(평가피드백 탭은 그대로).
+        const [snapshotData, learningData, growthData, growthLogData] = await Promise.all([
           api<StudentSnapshot>(`/api/stats/student/${activeStudentId}/snapshot?period=${period}`),
-          showEval
-            ? api<{ reports: EvalReportSummary[] }>(`/api/eval/reports/student/${activeStudentId}?period=${period}`)
-            : Promise.resolve({ reports: [] as EvalReportSummary[] }),
           api<LearningReport>(`/api/learning/student/${activeStudentId}?period=${period}`),
           api<{ report: GrowthAiResult | null }>(`/api/ai/growth-report/${activeStudentId}?period=${period}`),
+          api<GrowthLogReport>(`/api/teacher/growth/student/${activeStudentId}?period=${period}`),
         ]);
         setSnapshot(snapshotData);
-        setEvalReports(evalData.reports);
         setLearningReport(learningData);
+        setGrowthLog(growthLogData);
         if (growthData.report) setAiResult(growthData.report);
       } catch (err) {
         setSnapshot(null);
         setDetailError((err as Error).message);
       } finally {
         setDetailLoading(false);
-        setEvalLoading(false);
       }
     };
 
     load();
-  }, [activeStudentId, isDetailOpen, period, showEval]);
+  }, [activeStudentId, isDetailOpen, period]);
 
-  const isLoading = detailLoading || evalLoading;
+  const isLoading = detailLoading;
+  const showGrowthLog = growthLog && (growthLog.enabled || growthLog.weeks.length > 0);
 
   const analyzeStudent = async (forceRefresh: boolean) => {
     if (!activeStudentId || aiLoading) return;
@@ -832,7 +828,7 @@ export default function StatsDashboard({ classId, students, className, canBatchA
   };
 
   const openDetail = (studentId: string) => {
-    if (isLoading) return;
+    if (isLoading || aiLoading) return;
     setActiveStudentId(studentId);
     setIsDetailOpen(true);
   };
@@ -841,39 +837,39 @@ export default function StatsDashboard({ classId, students, className, canBatchA
     setIsDetailOpen(false);
     setDetailError('');
     setSnapshot(null);
-    setEvalReports([]);
     setLearningReport(null);
+    setGrowthLog(null);
     setAiResult(null);
     setAiError('');
   };
 
+  const loadStudentReport = async (studentId: string) => {
+    const [snap, learning, growth] = await Promise.all([
+      api<StudentSnapshot>(`/api/stats/student/${studentId}/snapshot?period=${period}`),
+      api<LearningReport>(`/api/learning/student/${studentId}?period=${period}`),
+      api<GrowthLogReport>(`/api/teacher/growth/student/${studentId}?period=${period}`),
+    ]);
+    return { snap, learning, growth };
+  };
+
   const exportAllReportsPdf = async () => {
     if (!canBatchAnalyze || students.length === 0 || exportAllLoading) return;
+    const popup = window.open('', '_blank', 'width=860,height=900');
+    if (!popup) {
+      window.alert('팝업이 차단되어 내보내기를 실행할 수 없습니다. 팝업 차단을 해제해주세요.');
+      return;
+    }
     setExportAllLoading(true);
     try {
-      const results = await Promise.all(
-        students.map(async (s) => {
-          const [snap, learning] = await Promise.all([
-            api<StudentSnapshot>(`/api/stats/student/${s.id}/snapshot?period=${period}`),
-            api<LearningReport>(`/api/learning/student/${s.id}?period=${period}`),
-          ]);
-          return { snap, learning };
-        })
-      );
+      const results = await Promise.all(students.map((student) => loadStudentReport(student.id)));
 
-      const popup = window.open('', '_blank', 'width=860,height=900');
-      if (!popup) {
-        window.alert('팝업이 차단되어 내보내기를 실행할 수 없습니다. 팝업 차단을 해제해주세요.');
-        return;
-      }
-
-      const studentSections = results.map(({ snap, learning }) => `
+      const studentSections = results.map(({ snap, learning, growth }) => `
         <div class="student-block">
           <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:2px solid #e5e7eb">
             <h1 style="font-size:20px;font-weight:800;margin:0 0 4px">${snap.student.studentNumber}번 ${escapeHtml(snap.student.name)}</h1>
             <p style="color:#64748b;font-size:13px;margin:0">${periodMeta[period].label} (${snap.range.startDate} ~ ${snap.range.endDate})</p>
           </div>
-          ${buildStudentHtmlBlock(snap, learning)}
+          ${buildStudentHtmlBlock(snap, learning, growth)}
         </div>`).join('');
 
       const html = `<!doctype html>
@@ -893,6 +889,9 @@ export default function StatsDashboard({ classId, students, className, canBatchA
       popup.document.close();
       popup.focus();
       setTimeout(() => popup.print(), 400);
+    } catch (err) {
+      popup.close();
+      window.alert((err as Error).message);
     } finally {
       setExportAllLoading(false);
     }
@@ -919,7 +918,7 @@ export default function StatsDashboard({ classId, students, className, canBatchA
       <h1 style="font-size:20px;font-weight:800;margin:0 0 4px">별빛로그 보고서</h1>
       <p style="color:#64748b;font-size:13px;margin:0">${snapshot.student.studentNumber}번 ${escapeHtml(snapshot.student.name)} · ${periodMeta[period].label} (${snapshot.range.startDate} ~ ${snapshot.range.endDate})</p>
     </div>
-    ${buildStudentHtmlBlock(snapshot, learningReport)}
+    ${buildStudentHtmlBlock(snapshot, learningReport, growthLog)}
     ${aiResult ? buildAiSectionHtml(aiResult) : ''}
   </body>
 </html>`;
@@ -964,14 +963,11 @@ export default function StatsDashboard({ classId, students, className, canBatchA
 
       const results = await Promise.all(
         students.map(async (s) => {
-          const [snap, learning] = await Promise.all([
-            api<StudentSnapshot>(`/api/stats/student/${s.id}/snapshot?period=${period}`),
-            api<LearningReport>(`/api/learning/student/${s.id}?period=${period}`),
-          ]);
+          const report = await loadStudentReport(s.id);
           const batchResult = resultByStudent.get(s.id);
           const ai: GrowthAiResult | null = batchResult?.report ? { ...batchResult.report, cached: false } : null;
           const aiError = ai ? undefined : batchResult?.message;
-          return { snap, learning, ai, aiError };
+          return { ...report, ai, aiError };
         })
       );
       // popup은 비동기 함수 내부에서 열면 브라우저가 차단함.
@@ -998,13 +994,13 @@ export default function StatsDashboard({ classId, students, className, canBatchA
 
     const classTitle = className?.trim() || '우리반';
 
-    const studentSections = classAiResults.map(({ snap, learning, ai, aiError }) => `
+    const studentSections = classAiResults.map(({ snap, learning, growth, ai, aiError }) => `
       <div class="student-block">
         <div style="margin-bottom:16px;padding-bottom:12px;border-bottom:2px solid #e5e7eb">
           <h1 style="font-size:20px;font-weight:800;margin:0 0 4px">${snap.student.studentNumber}번 ${escapeHtml(snap.student.name)}</h1>
           <p style="color:#64748b;font-size:13px;margin:0">${periodMeta[period].label} (${snap.range.startDate} ~ ${snap.range.endDate})</p>
         </div>
-        ${buildStudentHtmlBlock(snap, learning)}
+        ${buildStudentHtmlBlock(snap, learning, growth)}
         ${buildAiSectionHtml(ai, aiError)}
       </div>`).join('');
 
@@ -1107,7 +1103,7 @@ export default function StatsDashboard({ classId, students, className, canBatchA
         </p>
       )}
       <p className="hint" style={{ marginTop: 0 }}>
-        등록된 학생 카드를 클릭하면 상세 통계 창에서 감정 분포도와 배움성찰 현황을 확인할 수 있습니다.
+        등록된 학생 카드를 클릭하면 상세 통계 창에서 감정 분포도, 배움성찰 현황, 성장로그를 확인할 수 있습니다.
       </p>
 
       <div className="grid two">
@@ -1171,17 +1167,17 @@ export default function StatsDashboard({ classId, students, className, canBatchA
                 <button type="button" className="outline" style={{ width: 'auto' }} onClick={exportSnapshotPdf} disabled={!snapshot || isLoading}>
                   PDF
                 </button>
-                <button type="button" className="outline" style={{ width: 'auto' }} onClick={closeDetail} disabled={isLoading}>
+                <button type="button" className="outline" style={{ width: 'auto' }} onClick={closeDetail} disabled={isLoading || aiLoading}>
                   {isLoading ? '불러오는 중...' : '닫기'}
                 </button>
               </div>
             </div>
 
             {snapshot && (
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${showEval ? 3 : 2}, 1fr)`, gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: 8 }}>
                 <SummaryTile icon="💭" label="감정 기록" value={`${snapshot.emotions.totalFeeds}건`} accent="#7c3aed" />
                 <SummaryTile icon="📚" label="배움성찰" value={`${learningSubmittedCount(learningReport?.summary ?? EMPTY_LEARNING_SUMMARY)}건`} accent={LEARNING_ACCENT} />
-                {showEval && <SummaryTile icon="⭐" label="평가" value={`${evalReports.length}건`} accent="#d97706" />}
+                {showGrowthLog && <SummaryTile icon="🌱" label="성장로그" value={`${growthLog.summary.weekCount}주`} accent={GROWTH_ACCENT} />}
               </div>
             )}
 
@@ -1199,7 +1195,7 @@ export default function StatsDashboard({ classId, students, className, canBatchA
               <div style={{ display: 'grid', gap: 12 }}>
                 <EmotionDonutChart distribution={snapshot.emotions.distribution} totalFeeds={snapshot.emotions.totalFeeds} />
                 <LearningSection report={learningReport} />
-                {showEval && <EvalSection reports={evalReports} loading={evalLoading} />}
+                {showGrowthLog && <GrowthLogSection report={growthLog} />}
                 <AiGrowthSection result={aiResult} loading={aiLoading} error={aiError} onAnalyze={analyzeStudent} />
               </div>
             )}

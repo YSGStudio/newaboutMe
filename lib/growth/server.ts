@@ -327,3 +327,14 @@ export async function replaceGoals(
     }
   }
 }
+
+/** 학생 세션으로 확인한 학생·학급의 주차별 피드백을 읽습니다. */
+export async function loadStudentFeedback(student: { id: string; class_id: string }, weekStarts: string[]) {
+  const { data, error } = await supabaseAdmin.from('weekly_growth_feedback')
+    .select('week_start,feedback')
+    .eq('student_id', student.id)
+    .eq('class_id', student.class_id)
+    .in('week_start', weekStarts);
+  if (error) throw error;
+  return new Map<string, string>((data ?? []).map((row) => [row.week_start, row.feedback]));
+}

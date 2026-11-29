@@ -31,10 +31,14 @@ export async function GET(req: Request, { params }: Params) {
 
   try {
     const students = studentsRes.data ?? [];
-    const [records, categories] = await Promise.all([
+    const [records, categories, feedbackRes] = await Promise.all([
       loadClassWeekRecords(students.map((s) => s.id), [weekStart]),
       loadCategories(),
+      supabaseAdmin.from('weekly_growth_feedback').select('student_id,feedback')
+        .eq('class_id', params.classId).eq('week_start', weekStart),
     ]);
+    if (feedbackRes.error) return serverError(feedbackRes.error);
+    const feedback = new Map((feedbackRes.data ?? []).map((row) => [row.student_id, row.feedback]));
     const weekRecords = students.map((s) => records.get(s.id)?.get(weekStart) ?? null);
     const behaviors = await loadBehaviorsForRecords(params.classId, weekRecords);
 
@@ -50,6 +54,7 @@ export async function GET(req: Request, { params }: Params) {
       students: students.map((student, i) => ({
         student,
         record: weekRecords[i],
+        feedback: feedback.get(student.id) ?? null,
         summary: summarizeWeek(weekRecords[i], behaviors),
       })),
     });

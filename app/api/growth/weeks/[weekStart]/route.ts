@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { addDays, formatWeekLabel, isWeekEditable, isWeekStart } from '@/lib/growth/week';
-import { loadBehaviorsForRecords, loadCategories, loadWeekRecords, requireGrowthStudent } from '@/lib/growth/server';
+import { loadBehaviorsForRecords, loadCategories, loadStudentFeedback, loadWeekRecords, requireGrowthStudent } from '@/lib/growth/server';
 
 // 학생 한 주 기록 — 성찰 흐름과 기록 상세가 함께 쓴다.
 // nextWeekGoals: 성찰 4단계가 이미 정해 둔 다음 주 목표를 보여 주고, 바꿀지 물어보는 데 쓴다(R26).
@@ -15,9 +15,10 @@ export async function GET(_: Request, { params }: Params) {
 
   try {
     const nextWeekStart = addDays(params.weekStart, 7);
-    const [records, categories] = await Promise.all([
+    const [records, categories, feedback] = await Promise.all([
       loadWeekRecords(auth.student.id, [params.weekStart, nextWeekStart]),
       loadCategories(),
+      loadStudentFeedback(auth.student, [params.weekStart]),
     ]);
     const record = records.get(params.weekStart) ?? null;
     const behaviors = await loadBehaviorsForRecords(auth.student.class_id, [record]);
@@ -30,6 +31,7 @@ export async function GET(_: Request, { params }: Params) {
       categories,
       behaviors,
       record,
+      feedback: feedback.get(params.weekStart) ?? null,
       nextWeekGoals: records.get(nextWeekStart)?.goals ?? [],
     });
   } catch (error) {

@@ -31,9 +31,11 @@ vi.mock('@/lib/supabase/admin', () => ({
     return h.db;
   },
 }));
-vi.mock('@/lib/auth', async () => {
+vi.mock('@/lib/auth', async (importOriginal) => {
+  const { requireTeacherStudent } = await importOriginal<typeof import('@/lib/auth')>();
   const { NextResponse } = await import('next/server');
   return {
+    requireTeacherStudent,
     requireTeacher: async () =>
       h.session?.kind === 'teacher'
         ? { teacher: { id: h.session.id, name: '교사', role: 'general', paidUntil: null } }
@@ -66,6 +68,8 @@ import * as tBehaviors from '@/app/api/teacher/growth-behaviors/route';
 import * as tBehavior from '@/app/api/teacher/growth-behaviors/[id]/route';
 import * as tReset from '@/app/api/teacher/growth-behaviors/reset/route';
 import * as tClass from '@/app/api/teacher/growth/[classId]/route';
+
+import { PUT as saveFeedback } from '@/app/api/teacher/growth/student/[studentId]/feedback/[weekStart]/route';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TEACHER_X = id(1);
@@ -481,5 +485,41 @@ describe('주간 목표를 내렸을 때 (GROWTH_GOALS_ENABLED = false)', () => 
     const res = await call(reflection.PUT(json({ reflection: { best: 'x' } }), p('2026-11-09')));
     expect(res.status).toBe(403);
     expect(h.db.rows('weekly_growth')).toHaveLength(0);
+  });
+});
+
+describe('주차별 교사 피드백', () => {
+  const feedbackParams = (studentId: string, weekStart = THIS_WEEK) => ({ params: { studentId, weekStart } });
+
+  it('기록이 없는 학생에게 피드백을 저장·수정하고 해당 학생의 첫 화면과 기록에 표시한다', async () => {
+    asTeacher(TEACHER_X);
+    expect(await call(saveFeedback(json({ feedback: '  잘했어요!  ' }), feedbackParams(STUDENT_A))))
+      .toEqual({ status: 200, body: { feedback: '잘했어요!' } });
+    expect((await call(saveFeedback(json({ feedback: '친구를 도와주었네요.' }), feedbackParams(STUDENT_A)))).status).toBe(200);
+    expect(h.db.rows('weekly_growth_feedback')).toHaveLength(1);
+    const board = await call(tClass.GET(new Request('http://test/api'), { params: { classId: CLASS_1 } }));
+    expect(board.body.students[0].feedback).toBe('친구를 도와주었네요.');
+
+    asStudent(STUDENT_A);
+    expect((await call(me.GET())).body.currentFeedback).toBe('친구를 도와주었네요.');
+    expect((await call(history.GET())).body.weeks).toEqual([
+      expect.objectContaining({ weekStart: THIS_WEEK, status: 'none', hasFeedback: true }),
+    ]);
+    expect((await call(week.GET(new Request('http://test/api'), p(THIS_WEEK)))).body.feedback).toBe('친구를 도와주었네요.');
+    asStudent(STUDENT_B);
+    expect((await call(me.GET())).body.currentFeedback).toBeNull();
+    expect((await call(history.GET())).body.weeks).toEqual([]);
+  });
+
+  it('다른 반, 비활성 학급, 미래 주차, 빈 문장 및 학생 계정의 저장을 거부한다', async () => {
+    asTeacher(TEACHER_X);
+    const request = () => json({ feedback: '잘했어요!' });
+    expect((await call(saveFeedback(request(), feedbackParams(STUDENT_C)))).status).toBe(403);
+    expect((await call(saveFeedback(request(), feedbackParams(STUDENT_OFF)))).status).toBe(403);
+    expect((await call(saveFeedback(request(), feedbackParams(STUDENT_A, NEXT_WEEK)))).status).toBe(400);
+    expect((await call(saveFeedback(json({ feedback: '   ' }), feedbackParams(STUDENT_A)))).status).toBe(400);
+    asStudent(STUDENT_A);
+    expect((await call(saveFeedback(request(), feedbackParams(STUDENT_A)))).status).toBe(401);
+    expect(h.db.rows('weekly_growth_feedback')).toHaveLength(0);
   });
 });

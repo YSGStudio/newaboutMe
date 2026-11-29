@@ -119,6 +119,8 @@ export type GoalDraft = {
 
 // ── 학생 API 응답 모양 (app/api/growth/**) ──
 
+export const MAX_GROWTH_FEEDBACK_LENGTH = 1000;
+
 export type GrowthMeResponse = {
   weekStart: string;
   weekLabel: string;
@@ -128,6 +130,8 @@ export type GrowthMeResponse = {
   behaviors: GrowthBehavior[];
   current: WeekRecord | null;
   lastWeek: WeekRecord | null;
+  currentFeedback: string | null;
+  lastWeekFeedback: string | null;
   /** 지난주 성찰을 아직 끝내지 못했고 오늘(월요일)까지 고칠 수 있는지(R28). */
   lastWeekEditable: boolean;
 };
@@ -141,8 +145,9 @@ export type GrowthWeekResponse = {
   behaviors: GrowthBehavior[];
   record: WeekRecord | null;
   nextWeekGoals: WeeklyGoal[];
+  feedback: string | null;
 };
 
 export type GrowthHistoryResponse = {
-  weeks: { weekStart: string; label: string; status: GrowthStatus; goalCount: number }[];
+  weeks: { weekStart: string; label: string; status: GrowthStatus | 'none'; goalCount: number; hasFeedback: boolean }[];
 };

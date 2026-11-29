@@ -102,6 +102,8 @@ function HomeView({ me, onNavigate }: { me: GrowthMeResponse; onNavigate: (view:
         </span>
       </section>
 
+      {me.currentFeedback && <TeacherFeedback feedback={me.currentFeedback} />}
+
       {me.lastWeekEditable && (
         <section className="card" style={{ borderColor: '#fde68a', background: '#fffdf5' }}>
           <p style={{ margin: '0 0 12px', fontWeight: 700 }}>지난주 성찰을 아직 다 못 했어요. 오늘까지 마저 할 수 있어요.</p>
@@ -172,6 +174,8 @@ function HomeView({ me, onNavigate }: { me: GrowthMeResponse; onNavigate: (view:
           <p className="hint" style={{ margin: 0 }}>지난주 기록이 아직 없어요. 이번 주부터 시작해 봐요!</p>
         )}
       </section>
+
+      {me.lastWeekFeedback && <TeacherFeedback feedback={me.lastWeekFeedback} title="지난주 선생님 피드백" />}
 
       <button type="button" className="outline" style={{ minHeight: 52, fontSize: 18 }} onClick={() => onNavigate({ kind: 'history' })}>
         <span aria-hidden="true">📖</span> 성장로그 기록 보기
@@ -279,7 +283,7 @@ function HistoryView({ onBack, onOpen }: { onBack: () => void; onOpen: (weekStar
               <button type="button" className="growth-history-item" onClick={() => onOpen(w.weekStart)}>
                 <strong>{w.label}</strong>
                 <span className={`growth-status${w.status === 'completed' ? ' is-done' : w.status === 'reflecting' ? ' is-doing' : ''}`}>
-                  {STATUS_LABEL[w.status]}
+                  {w.hasFeedback ? `피드백 · ${STATUS_LABEL[w.status]}` : STATUS_LABEL[w.status]}
                 </span>
               </button>
             </li>
@@ -316,7 +320,18 @@ function WeekView({ weekStart, onBack }: { weekStart: string; onBack: () => void
           )}
         </section>
       )}
+      {data?.feedback && <TeacherFeedback feedback={data.feedback} />}
       <button type="button" className="outline" onClick={onBack}>← 기록 목록</button>
     </div>
+  );
+}
+
+/** 교사가 해당 주에 남긴 피드백을 보여 줍니다. */
+function TeacherFeedback({ feedback, title = '선생님 피드백' }: { feedback: string; title?: string }) {
+  return (
+    <section className="card">
+      <h3 className="growth-section-title">{title}</h3>
+      <p style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{feedback}</p>
+    </section>
   );
 }

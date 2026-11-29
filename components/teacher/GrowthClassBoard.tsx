@@ -20,6 +20,7 @@ import { GROWTH_WATCH_RULES, formatScore, scorePercent, type GrowthSummary } fro
 import { averageScore } from '@/lib/growth/scoring';
 import {
   CATEGORY_VISUAL,
+  MAX_GROWTH_FEEDBACK_LENGTH,
   REFLECTION_QUESTIONS,
   RESPONSE_OPTIONS,
   SELF_CHECK_OPTIONS,
@@ -32,6 +33,7 @@ type Row = {
   student: { id: string; name: string; student_number: number };
   record: WeekRecord | null;
   summary: GrowthSummary;
+  feedback: string | null;
 };
 
 type BoardData = {
@@ -160,7 +162,12 @@ export default function GrowthClassBoard({ classId, onOpenSettings }: Props) {
             data && (
               <div className="feed-card-grid">
                 {rows.map((row) => (
-                  <StudentCard key={row.student.id} row={row} categories={data.categories} />
+                  <StudentCard key={`${data.weekStart}/${row.student.id}`} row={row} categories={data.categories} weekStart={data.weekStart} onFeedbackSaved={(feedback) => {
+                    setData((current) => current?.weekStart === data.weekStart ? {
+                      ...current,
+                      students: current.students.map((item) => item.student.id === row.student.id ? { ...item, feedback } : item),
+                    } : current);
+                  }} />
                 ))}
               </div>
             )
@@ -171,7 +178,12 @@ export default function GrowthClassBoard({ classId, onOpenSettings }: Props) {
   );
 }
 
-function StudentCard({ row, categories }: { row: Row; categories: GrowthCategory[] }) {
+function StudentCard({ row, categories, weekStart, onFeedbackSaved }: {
+  row: Row;
+  categories: GrowthCategory[];
+  weekStart: string;
+  onFeedbackSaved: (feedback: string) => void;
+}) {
   const { student, record, summary } = row;
   const needsHelp = summary.overall !== null && summary.overall <= GROWTH_WATCH_RULES.lowAverage;
   const statusClass = summary.status === 'completed' ? ' is-done' : summary.status === 'reflecting' ? ' is-doing' : '';
@@ -253,7 +265,64 @@ function StudentCard({ row, categories }: { row: Row; categories: GrowthCategory
             )}
           </>
         )}
+        <WeeklyFeedback student={student} weekStart={weekStart} feedback={row.feedback} onSaved={onFeedbackSaved} />
       </div>
     </article>
+  );
+}
+
+/** 한 학생의 해당 주 피드백을 읽고, 요청할 때만 편집합니다. */
+function WeeklyFeedback({ student, weekStart, feedback, onSaved }: {
+  student: Row['student'];
+  weekStart: string;
+  feedback: string | null;
+  onSaved: (feedback: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  return (
+    <div className="growth-board-block">
+      <h4>선생님 피드백</h4>
+      {draft === null ? (
+        <>
+          {feedback && <p>{feedback}</p>}
+          <button type="button" className="outline" style={{ width: 'auto' }} onClick={() => setDraft(feedback ?? '')}>
+            {feedback ? '피드백 수정' : '피드백 작성'}
+          </button>
+        </>
+      ) : (
+        <form onSubmit={async (event) => {
+          event.preventDefault();
+          if (saving || !draft.trim()) return;
+          setSaving(true);
+          setError('');
+          try {
+            const result = await api<{ feedback: string }>(`/api/teacher/growth/student/${student.id}/feedback/${weekStart}`, {
+              method: 'PUT',
+              body: JSON.stringify({ feedback: draft }),
+            });
+            onSaved(result.feedback);
+            setDraft(null);
+          } catch (err) {
+            setError((err as Error).message);
+          } finally {
+            setSaving(false);
+          }
+        }}>
+          <textarea aria-label={`${student.name} 학생 주간 피드백`} rows={3} value={draft} maxLength={MAX_GROWTH_FEEDBACK_LENGTH}
+            disabled={saving} onChange={(event) => setDraft(event.target.value)} />
+          <Notice type="error" message={error} />
+          <div className="row">
+            <button type="submit" style={{ width: 'auto' }} disabled={saving || !draft.trim()}>{saving ? '저장 중…' : '저장'}</button>
+            <button type="button" className="outline" style={{ width: 'auto' }} disabled={saving} onClick={() => {
+              setDraft(null);
+              setError('');
+            }}>취소</button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }

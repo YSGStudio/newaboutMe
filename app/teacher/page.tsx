@@ -1699,6 +1699,7 @@ export default function TeacherPage() {
 
           {activeTab === "growth" && (
             <GrowthClassBoard
+              key={selectedClassId}
               classId={selectedClassId}
               onOpenSettings={() => {
                 setSettingsSection("growth");
@@ -2087,11 +2088,11 @@ export default function TeacherPage() {
 
           {activeTab === "stats" && (
             <StatsDashboard
+              key={selectedClassId}
               classId={selectedClassId}
               students={students}
               className={selectedClass?.class_name}
               canBatchAnalyze={canUseAi}
-              showEval={evalFeedbackVisible}
               onAiUsageChanged={loadAiUsage}
             />
           )}

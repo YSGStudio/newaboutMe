@@ -10,23 +10,29 @@ export async function GET() {
   const auth = await requireGrowthStudent();
   if ('error' in auth) return auth.error;
 
-  const { data, error } = await supabaseAdmin
-    .from('weekly_growth')
-    .select('id,week_start,status,weekly_goals(id)')
-    .eq('student_id', auth.student.id)
-    .order('week_start', { ascending: false });
-  if (error) return serverError(error);
-
   const current = getWeekStart();
-  return NextResponse.json({
-    weeks: (data ?? [])
-      // 다음 주 목표를 미리 정해 둔 행은 아직 오지 않은 주라 목록에서 뺀다.
-      .filter((row) => row.week_start <= current)
-      .map((row) => ({
-        weekStart: row.week_start,
-        label: formatWeekLabel(row.week_start),
-        status: row.status,
-        goalCount: (row.weekly_goals as unknown[] | null)?.length ?? 0,
-      })),
-  });
+  const [records, feedback] = await Promise.all([
+    supabaseAdmin.from('weekly_growth').select('week_start,status,weekly_goals(id)').eq('student_id', auth.student.id),
+    supabaseAdmin.from('weekly_growth_feedback').select('week_start')
+      .eq('student_id', auth.student.id).eq('class_id', auth.student.class_id),
+  ]);
+  if (records.error) return serverError(records.error);
+  if (feedback.error) return serverError(feedback.error);
+
+  const byWeek = new Map((records.data ?? []).map((row) => [row.week_start, row]));
+  const feedbackWeeks = new Set((feedback.data ?? []).map((row) => row.week_start));
+  const weeks = [...new Set([...byWeek.keys(), ...feedbackWeeks])]
+    .filter((weekStart) => weekStart <= current)
+    .sort((a, b) => b.localeCompare(a))
+    .map((weekStart) => {
+      const record = byWeek.get(weekStart);
+      return {
+        weekStart,
+        label: formatWeekLabel(weekStart),
+        status: record?.status ?? 'none',
+        goalCount: record?.weekly_goals?.length ?? 0,
+        hasFeedback: feedbackWeeks.has(weekStart),
+      };
+    });
+  return NextResponse.json({ weeks });
 }
