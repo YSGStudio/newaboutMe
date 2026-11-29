@@ -170,7 +170,7 @@ export async function buildClassDashboard(classId: string, teacherId: string) {
     studentIds.forEach((id) => { if (!positiveTargets.has(id)) isolated.add(id); });
   }
 
-  // ── 나의 성장(학급에서 켰을 때만) ────────────────────────────────
+  // ── 성장로그(학급에서 켰을 때만) ────────────────────────────────
   // 이번 주·지난주 요약으로 "살펴볼 학생" 이유와 참여율을 만든다. 꺼진 학급은 조회하지 않는다.
   const growthEnabled = ownedRes.data.growth_enabled === true;
   const thisWeek = getWeekStart();
@@ -311,7 +311,7 @@ export async function buildClassDashboard(classId: string, teacherId: string) {
     participation: {
       emotionRate: safeRate(recordedTodayIds.size, students.length),
       learningRate: latestActivity ? safeRate(latestSubmitted, students.length) : null,
-      // 나의 성장을 켠 학급만 값이 있다(null이면 화면에서 막대를 그리지 않음).
+      // 성장로그를 켠 학급만 값이 있다(null이면 화면에서 막대를 그리지 않음).
       // 주간 목표를 화면에서 내린 동안(GROWTH_GOALS_ENABLED = false)에는 목표 설정률을 내보내지 않는다.
       growthGoalRate: growthEnabled && GROWTH_GOALS_ENABLED
         ? safeRate([...growthByStudent.values()].filter((g) => g.current.goalCount > 0).length, students.length)

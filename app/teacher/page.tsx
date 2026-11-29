@@ -80,7 +80,7 @@ type ClassItem = {
   letters_enabled: boolean;
   /** 우리 반 항해 지도 — 학생이 친구들의 우주선 위치를 볼 수 있는지. */
   voyage_map_enabled: boolean;
-  /** 이번 주 나의 성장 — 학생 화면에 탭을 보일지(기본 꺼짐). */
+  /** 이번 주 성장로그 — 학생 화면에 탭을 보일지(기본 꺼짐). */
   growth_enabled: boolean;
 };
 
@@ -435,7 +435,7 @@ export default function TeacherPage() {
     }
   };
 
-  /** 학급 기능(별빛메일 · 우리 반 항해 지도 · 나의 성장)을 켜고 끈다. */
+  /** 학급 기능(별빛메일 · 우리 반 항해 지도 · 성장로그)을 켜고 끈다. */
   const onToggleClassFeature = async (
     classId: string,
     feature: "letters_enabled" | "voyage_map_enabled" | "growth_enabled",
@@ -792,7 +792,7 @@ export default function TeacherPage() {
                           { key: "roster", label: "학생명단", icon: "🧑‍🚀" },
                           { key: "letters", label: "별빛메일", icon: "💌" },
                           { key: "voyage", label: "별빛여행", icon: "🚀" },
-                          { key: "growth", label: "나의 성장", icon: "🌱" },
+                          { key: "growth", label: "성장로그", icon: "🌱" },
                           { key: "badges", label: "뱃지설정", icon: "🏅" },
                           { key: "titles", label: "별빛단계", icon: "✨" },
                         ]}
@@ -1445,10 +1445,10 @@ export default function TeacherPage() {
                   icon: "💜",
                   disabled: isOverClassLimit,
                 },
-                // 이번 주 나의 성장 — 학생별 체크·점수. 꺼진 학급에서는 켜는 방법을 안내한다.
+                // 이번 주 성장로그 — 학생별 체크·점수. 꺼진 학급에서는 켜는 방법을 안내한다.
                 {
                   key: "growth",
-                  label: "나의 성장",
+                  label: "성장로그",
                   icon: "🌱",
                   disabled: isOverClassLimit,
                 },

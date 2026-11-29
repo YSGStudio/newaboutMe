@@ -5,7 +5,7 @@ import { requireTeacher, requireTeacherClass } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { copyMissingTemplates, loadCategories, loadClassBehaviorRows, toBehavior } from '@/lib/growth/server';
 
-// 교사 학급설정 > 나의 성장 — 기본값으로 되돌리기.
+// 교사 학급설정 > 성장로그 — 기본값으로 되돌리기.
 // 기본 문항은 원래 문장·순서로 돌리고 다시 켠다. 교사가 추가한 문항은 지운 것으로 표시한다(행은 남김).
 
 const schema = z.object({ classId: z.string().uuid() });

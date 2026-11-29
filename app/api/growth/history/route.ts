@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { formatWeekLabel, getWeekStart } from '@/lib/growth/week';
 import { requireGrowthStudent } from '@/lib/growth/server';
 
-// 학생 나의 성장 기록 목록 — 내 주차들(이번 주까지, 최근 순). 그래프 없음(1단계).
+// 학생 성장로그 기록 목록 — 내 주차들(이번 주까지, 최근 순). 그래프 없음(1단계).
 
 export async function GET() {
   const auth = await requireGrowthStudent();

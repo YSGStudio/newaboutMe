@@ -1,15 +1,15 @@
 'use client';
 
 /**
- * GrowthContent — 학생 "나의 성장" 탭(이번 주 나의 성장 1단계).
+ * GrowthContent — 학생 "성장로그" 탭(이번 주 성장로그 1단계).
  *
  * 한 탭 안에서 화면을 바꿔 가며 씁니다.
  * 주간 목표는 지금 화면에서 내려 두었습니다(lib/features.ts GROWTH_GOALS_ENABLED) — 목표 칸·목표 정하기 화면이 안 보여요.
  * - 첫 화면: 이번 주(몇 월 몇 주차), (목표를 쓸 때) 이번 주 목표, 성찰 상태(아직 안 했어요/하는 중이에요/다 했어요),
- *   성찰 시작·이어서 하기 버튼, 지난주 기록 요약, 나의 성장 기록 보기
+ *   성찰 시작·이어서 하기 버튼, 지난주 기록 요약, 성장로그 기록 보기
  * - 목표 정하기: 지난주를 돌아보고 추천해요 → 지난주 목표 다시 하기 → 영역별 추천, 직접 쓰기(1~3개)
  * - 성찰: GrowthReflect(4단계)
- * - 나의 성장 기록: 주차 목록 → 주차 상세(읽기 전용, 그래프 없음)
+ * - 성장로그 기록: 주차 목록 → 주차 상세(읽기 전용, 그래프 없음)
  *
  * 교사가 학급설정에서 이 기능을 켠 학급에만 탭이 보입니다(classes.growth_enabled).
  * 점수·순위·다른 친구 정보는 어디에도 보여 주지 않아요(PRD R29).
@@ -174,7 +174,7 @@ function HomeView({ me, onNavigate }: { me: GrowthMeResponse; onNavigate: (view:
       </section>
 
       <button type="button" className="outline" style={{ minHeight: 52, fontSize: 18 }} onClick={() => onNavigate({ kind: 'history' })}>
-        <span aria-hidden="true">📖</span> 나의 성장 기록 보기
+        <span aria-hidden="true">📖</span> 성장로그 기록 보기
       </button>
     </div>
   );
@@ -250,7 +250,7 @@ function GoalsView({ me, onDone }: { me: GrowthMeResponse; onDone: () => void })
   );
 }
 
-// ── 나의 성장 기록 ──────────────────────────────────────────────────
+// ── 성장로그 기록 ──────────────────────────────────────────────────
 
 function HistoryView({ onBack, onOpen }: { onBack: () => void; onOpen: (weekStart: string) => void }) {
   const [weeks, setWeeks] = useState<GrowthHistoryResponse['weeks'] | null>(null);
@@ -266,7 +266,7 @@ function HistoryView({ onBack, onOpen }: { onBack: () => void; onOpen: (weekStar
     <div className="growth-panel">
       <section className="card">
         <h2 style={{ margin: 0, fontSize: 24 }}>
-          <span aria-hidden="true">📖</span> 나의 성장 기록
+          <span aria-hidden="true">📖</span> 성장로그 기록
         </h2>
       </section>
       <Notice type="error" message={error} />

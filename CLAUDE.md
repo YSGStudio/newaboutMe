@@ -198,7 +198,7 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 
 `STARBOARD_CARD_LABELS_DUE_ENABLED = false` (`lib/features.ts`). 카드 수정 화면의 라벨·마감일 칸과 카드 위 라벨 칩·마감 표시만 감췄고, `sb_cards.labels`·`due_date` 컬럼·저장된 값·API는 그대로입니다. 카드를 저장할 때도 기존 값을 다시 보내므로 지워지지 않습니다. 되돌리려면 `true`로 바꿉니다.
 
-### 나의 성장 주간 목표 — 화면에서만 내림
+### 성장로그 주간 목표 — 화면에서만 내림
 
 `GROWTH_GOALS_ENABLED = false` (`lib/features.ts`, 2026-11-29 사용자 요청: 성찰 기능에만 집중). 학생 화면의 이번 주 목표 칸·목표 정하기·성찰 2단계(목표 돌아보기)·4단계(다음 주 목표)를 감춰 성찰은 "행동 돌아보기 → 성찰일기" 2단계이고, 목표 없이 바로 시작한다(첫 성찰 저장에서 그 주 행이 생김). 교사 탭의 목표 칸·목표 설정 인원, 대시보드의 목표 설정 막대, 문항 창의 목표 문장 칸도 감췄다. `weekly_goals`·`goal_text`·목표 API는 그대로다. 되돌리려면 `true`로 바꾼다.
 
@@ -206,15 +206,15 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 
 지우지 않고 화면에서만 내리고 싶으면 `lib/features.ts`에 플래그를 추가하고, **왜 내렸는지와 되돌리는 방법을 주석으로 함께 남깁니다.** 플래그 없이 코드를 주석 처리하거나 지우지 않습니다.
 
-## 이번 주 나의 성장 (주간 성장, 2026-11-29)
+## 이번 주 성장로그 (주간 성장, 2026-11-29)
 
-PRD: `.dev/thisweek/`. 학생 탭 "나의 성장"(`components/growth/*`), 라우트 `app/api/growth/**`(학생) · `app/api/teacher/growth-behaviors/**`(교사), 로직 `lib/growth/*`.
+PRD: `.dev/thisweek/`. 학생 탭 "성장로그"(`components/growth/*`), 라우트 `app/api/growth/**`(학생) · `app/api/teacher/growth-behaviors/**`(교사), 로직 `lib/growth/*`.
 
-- **학급 스위치 `classes.growth_enabled`(기본 꺼짐)** — 교사가 학급설정 > 나의 성장에서 켜야 학생 탭이 보인다. 학생 라우트는 `requireGrowthStudent()`가 꺼진 학급을 403으로 막는다.
+- **학급 스위치 `classes.growth_enabled`(기본 꺼짐)** — 교사가 학급설정 > 성장로그에서 켜야 학생 탭이 보인다. 학생 라우트는 `requireGrowthStudent()`가 꺼진 학급을 403으로 막는다.
 - **행동 문항은 학급별** — `growth_behaviors.class_id IS NULL` 20행이 기본 틀, 학급이 처음 쓰일 때 학급 몫으로 복사(`template_id`). 교사는 학급 몫만 켜고/끄고/고치고/추가한다. 지우기는 `archived_at`(행은 남김 — 지난 응답이 가리킨다). 기본 틀은 화면에서 못 고친다.
 - **새 테이블 6개는 모두 RLS deny-all**(정책 없음). PRD는 학생 RLS를 가정했지만 학생은 `auth.uid()`가 NULL이라 라우트가 소유를 확인한다.
 - 주차·잠금 규칙은 `lib/growth/week.ts` 한 곳(이번 주 + 지난주 미완료는 다음 주 월요일까지).
 - 미응답은 `weekly_behavior_responses` 행 없음(`rarely`와 다름). 2단계 그래프가 이 구분을 쓴다.
 - 학생 행동 체크는 영역 탭(Tabs)으로 넘기며 고르고, 선택지에 점수(🌟3 · 🙂2 · 🌱1 · ➖없음)와 영역별 "내 점수"(평균)가 보인다 — PRD R29(학생에게 점수 비노출)를 2026-11-29 사용자 요청으로 바꿨다. 다른 학생 점수·순위는 학생 화면에 내보내지 않는다.
-- 교사 탭 "나의 성장"(`components/teacher/GrowthClassBoard.tsx`, `GET /api/teacher/growth/[classId]?week=`)에서 학생별 체크·점수(3점 만점)를 본다.
+- 교사 탭 "성장로그"(`components/teacher/GrowthClassBoard.tsx`, `GET /api/teacher/growth/[classId]?week=`)에서 학생별 체크·점수(3점 만점)를 본다.
 - 대시보드(`lib/class-dashboard-data.ts`)는 켠 학급에서만 "살펴볼 학생"에 `growth_low`(최근 자기평가 평균 ≤ 1.5)·`growth_missing`(지난주 성찰을 시작하고 못 끝냄)을, 참여 현황에 이번 주 성찰 완료율(주간 목표를 켜면 목표 설정률도)을 더한다. 기준은 `lib/growth/insights.ts`의 `GROWTH_WATCH_RULES` 한 곳.

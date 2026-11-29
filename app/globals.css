@@ -6268,7 +6268,7 @@ html:has(.sb-settings) { scrollbar-gutter: stable; }
   .sb-activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
 
-/* ── 이번 주 나의 성장 · 학생 (components/growth) ── */
+/* ── 이번 주 성장로그 · 학생 (components/growth) ── */
 /* 영역 색은 §2.5 감정 팔레트 5쌍을 --growth-accent / --growth-soft로 주입한다(lib/growth/types.ts CATEGORY_VISUAL). */
 /* 학생 본문 18px · 선택 버튼 48px 이상(PRD R30). */
 .growth-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; font-size: 18px; }
@@ -6411,7 +6411,7 @@ button.growth-history-item:hover:not(:disabled) { border-color: var(--primary); 
   button.growth-chip { transition: none; }
 }
 
-/* ── 이번 주 나의 성장 · 교사 학급 보기 (components/teacher/GrowthClassBoard) ── */
+/* ── 이번 주 성장로그 · 교사 학급 보기 (components/teacher/GrowthClassBoard) ── */
 /* 마음피드 종이 카드(.feed-post)를 그대로 쓰고, 본문 줄노트만 걷어 점수 막대가 읽히게 한다. */
 .growth-board-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fafbff; }
 .growth-board-toolbar strong { color: var(--text); font-size: 15px; }

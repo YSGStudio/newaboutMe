@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { behaviorCreateSchema } from '@/lib/growth/validation';
 import { loadCategories, loadClassBehaviorRows, toBehavior } from '@/lib/growth/server';
 
-// 교사 학급설정 > 나의 성장 — 학급 행동 문항 목록과 추가.
+// 교사 학급설정 > 성장로그 — 학급 행동 문항 목록과 추가.
 // 담당 학급인지 먼저 확인한다(service role이라 RLS가 대신 막아 주지 않는다).
 
 export async function GET(req: Request) {

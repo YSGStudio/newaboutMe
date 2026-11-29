@@ -1,5 +1,5 @@
 /**
- * 이번 주 나의 성장 — 교사 화면용 요약과 "살펴볼 학생" 판정. 순수 함수만 둔다(화면·서버 공용).
+ * 이번 주 성장로그 — 교사 화면용 요약과 "살펴볼 학생" 판정. 순수 함수만 둔다(화면·서버 공용).
  *
  * 학급 전체 요약·살펴볼 학생 판정은 교사 화면에서만 쓴다(학생은 자기 점수만 본다).
  * 점수 규칙은 lib/growth/scoring.ts 한 곳 — 🌟 3 · 🙂 2 · 🌱 1, ➖와 미응답은 빼고 평균.
@@ -66,7 +66,7 @@ export function summarizeWeek(record: WeekRecord | null, behaviors: GrowthBehavi
 export type GrowthWatchCode = 'growth_low' | 'growth_missing';
 
 /**
- * 나의 성장에서 살펴볼 이유.
+ * 성장로그에서 살펴볼 이유.
  * - growth_low: 가장 최근 자기평가(이번 주에 응답이 있으면 이번 주, 아니면 지난주) 평균이 기준 이하
  * - growth_missing: 지난주 성찰을 시작해 놓고(목표를 정했거나 체크를 시작함) 끝내지 못함
  *   (처음 켠 주에 모두가 걸리지 않도록, 아예 시작하지 않은 학생은 보지 않는다)

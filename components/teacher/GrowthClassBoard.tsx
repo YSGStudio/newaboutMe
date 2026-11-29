@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * GrowthClassBoard — 교사 "나의 성장" 탭. 학급 학생 전원의 한 주 체크 여부와 점수를 마음피드처럼 카드로 봅니다.
+ * GrowthClassBoard — 교사 "성장로그" 탭. 학급 학생 전원의 한 주 체크 여부와 점수를 마음피드처럼 카드로 봅니다.
  *
  * - 위: 주차 이동(◀ ▶), 이번 주 목표 설정·성찰 완료 인원, 학급 평균
  * - 카드(출석번호 순, 마음피드 종이 카드 재사용): 상태 배지, 행동 체크 수와 🌟🙂🌱➖ 분포,
  *   전체 평균과 영역별 평균(3점 만점, 영역 색 막대), (주간 목표를 켰을 때) 목표와 돌아보기, 성찰일기
  * - 평균이 기준(1.5점) 이하인 학생은 "도움 필요" 표시 — 대시보드 "살펴볼 학생"과 같은 기준(lib/growth/insights.ts)
  * 학생은 자기 점수만 보고, 학급 전체 점수는 이 교사 화면에서만 보입니다.
- * 학급에서 나의 성장을 켜지 않았으면 학급설정으로 가는 안내만 보여 줍니다.
+ * 학급에서 성장로그를 켜지 않았으면 학급설정으로 가는 안내만 보여 줍니다.
  */
 import { CSSProperties, useCallback, useEffect, useState } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
@@ -109,7 +109,7 @@ export default function GrowthClassBoard({ classId, onOpenSettings }: Props) {
     <section className="card">
       <div className="row space-between" style={{ marginBottom: 12, alignItems: 'center' }}>
         <div>
-          <h2 style={{ margin: 0 }}>나의 성장</h2>
+          <h2 style={{ margin: 0 }}>성장로그</h2>
           <p className="hint" style={{ margin: '4px 0 0' }}>학생별 행동 체크와 자기평가 점수(3점 만점)입니다.</p>
         </div>
         <RefreshButton onClick={() => void load()} loading={loading} />
@@ -119,8 +119,8 @@ export default function GrowthClassBoard({ classId, onOpenSettings }: Props) {
 
       {data && !data.enabled ? (
         <EmptyState
-          title="이 학급은 나의 성장을 사용하지 않습니다"
-          description="학급설정 > 나의 성장에서 켜면 학생 화면에 탭이 보이고, 기록이 여기에 모입니다."
+          title="이 학급은 성장로그를 사용하지 않습니다"
+          description="학급설정 > 성장로그에서 켜면 학생 화면에 탭이 보이고, 기록이 여기에 모입니다."
           action={
             onOpenSettings && (
               <button type="button" style={{ width: 'auto' }} onClick={onOpenSettings}>학급설정에서 켜기</button>
@@ -184,7 +184,7 @@ function StudentCard({ row, categories }: { row: Row; categories: GrowthCategory
         <div className="feed-post-author">
           <span className="feed-diary-number">{student.student_number}</span>
           <div>
-            <small>주간 나의 성장</small>
+            <small>주간 성장로그</small>
             <strong>{student.name}</strong>
           </div>
         </div>

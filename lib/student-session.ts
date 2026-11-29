@@ -102,7 +102,7 @@ type SessionJoinRow = {
       class_name: string;
       class_code: string;
       letters_enabled: boolean | null;
-      /** 이번 주 나의 성장 학급 스위치(기본 꺼짐). lib/growth/server.ts의 requireGrowthStudent가 본다. */
+      /** 이번 주 성장로그 학급 스위치(기본 꺼짐). lib/growth/server.ts의 requireGrowthStudent가 본다. */
       growth_enabled: boolean | null;
       teacher_id: string;
     } | null;

@@ -1,5 +1,5 @@
 /**
- * 이번 주 나의 성장 — 서버 전용 헬퍼(권한 확인 · 문항 · 주간 기록 읽기).
+ * 이번 주 성장로그 — 서버 전용 헬퍼(권한 확인 · 문항 · 주간 기록 읽기).
  *
  * DB 접근은 supabaseAdmin(service role)이라 RLS를 우회한다. 새 테이블은 모두 deny-all이고
  * 소유권 확인은 전적으로 여기와 라우트의 책임이다(CLAUDE.md "Supabase RLS 규칙").
@@ -20,7 +20,7 @@ import type {
   WeekRecord,
 } from '@/lib/growth/types';
 
-export const GROWTH_DISABLED_MESSAGE = '선생님이 아직 나의 성장을 켜지 않았어요.';
+export const GROWTH_DISABLED_MESSAGE = '선생님이 아직 성장로그를 켜지 않았어요.';
 
 type BehaviorRow = {
   id: string;

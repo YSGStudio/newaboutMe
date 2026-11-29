@@ -46,7 +46,7 @@ export type ClassDashboardData = {
   participation: {
     emotionRate: number;
     learningRate: number | null;
-    /** 나의 성장 — 학급에서 켰을 때만 값이 있다(이번 주 목표 설정률·성찰 완료율). */
+    /** 성장로그 — 학급에서 켰을 때만 값이 있다(이번 주 목표 설정률·성찰 완료율). */
     growthGoalRate?: number | null;
     growthReflectRate?: number | null;
   };
@@ -201,7 +201,7 @@ export default function ClassDashboard({
               <div className="class-dashboard-bars">
                 <ParticipationBar label="마음 기록" value={data.participation.emotionRate} />
                 <ParticipationBar label="최근 배움성찰" value={data.participation.learningRate} />
-                {/* 나의 성장을 켠 학급에서만 보인다 */}
+                {/* 성장로그를 켠 학급에서만 보인다 */}
                 {data.participation.growthGoalRate != null && (
                   <ParticipationBar label="이번 주 목표 설정" value={data.participation.growthGoalRate} />
                 )}
@@ -228,7 +228,7 @@ export default function ClassDashboard({
               </button>
               {data.participation.growthReflectRate != null && (
                 <button type="button" onClick={() => onNavigate?.('growth')}>
-                  <span aria-hidden="true">🌱</span><span><strong>나의 성장</strong><small>이번 주 체크·점수 확인</small></span><b>{data.participation.growthReflectRate}%</b><i aria-hidden="true">›</i>
+                  <span aria-hidden="true">🌱</span><span><strong>성장로그</strong><small>이번 주 체크·점수 확인</small></span><b>{data.participation.growthReflectRate}%</b><i aria-hidden="true">›</i>
                 </button>
               )}
             </div>
@@ -269,7 +269,7 @@ export default function ClassDashboard({
           <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>살펴볼 학생</h3>
           <p className="hint" style={{ margin: '0 0 12px' }}>
             기록이 {WATCH_RULES.silentDays}일 이상 없거나, 부정 감정이 {WATCH_RULES.heavyStreak}회 이어지거나,
-            교우관계·배움성찰·나의 성장(자기평가 평균 {GROWTH_WATCH_RULES.lowAverage}점 이하, 지난주 성찰을 시작하고 못 끝냄)에서
+            교우관계·배움성찰·성장로그(자기평가 평균 {GROWTH_WATCH_RULES.lowAverage}점 이하, 지난주 성찰을 시작하고 못 끝냄)에서
             신호가 있는 학생을 자동으로 모았습니다.
             판단을 대신하지 않으니 참고 자료로만 봐주세요.
           </p>

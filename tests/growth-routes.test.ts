@@ -1,5 +1,5 @@
 /**
- * 이번 주 나의 성장 라우트 통합 테스트 — 실제 라우트 핸들러를 인메모리 DB로 호출한다.
+ * 이번 주 성장로그 라우트 통합 테스트 — 실제 라우트 핸들러를 인메모리 DB로 호출한다.
  *
  * PRD AC17~AC20은 "학생 토큰으로 RLS 거부"를 가정했지만, 이 프로젝트의 학생은 Auth 사용자가 아니고
  * 앱은 service role로만 DB에 붙는다(CLAUDE.md). 새 테이블은 deny-all이고 권한은 라우트가 지키므로,
@@ -407,7 +407,7 @@ describe('교사 문항 설정', () => {
   });
 });
 
-describe('교사 나의 성장 탭 (학급 체크·점수)', () => {
+describe('교사 성장로그 탭 (학급 체크·점수)', () => {
   const get = (classId: string, week?: string) =>
     tClass.GET(new Request(`http://test/api${week ? `?week=${week}` : ''}`), { params: { classId } });
 

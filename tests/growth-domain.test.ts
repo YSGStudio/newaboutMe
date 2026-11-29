@@ -1,5 +1,5 @@
 /**
- * 이번 주 나의 성장 — 순수 함수 단위 테스트(PRD AC1 · AC4 · AC9 · AC13, R23).
+ * 이번 주 성장로그 — 순수 함수 단위 테스트(PRD AC1 · AC4 · AC9 · AC13, R23).
  */
 import { describe, expect, it } from 'vitest';
 import { addDays, formatWeekLabel, getWeekStart, isWeekEditable, isWeekStart } from '@/lib/growth/week';

@@ -222,7 +222,7 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
   if (!data.editable) {
     return (
       <div className="growth-panel">
-        <Notice type="info" message="지난 주 기록은 고칠 수 없어요. 나의 성장 기록에서 볼 수 있어요." />
+        <Notice type="info" message="지난 주 기록은 고칠 수 없어요. 성장로그 기록에서 볼 수 있어요." />
         <button type="button" className="outline" onClick={onExit}>처음으로</button>
       </div>
     );

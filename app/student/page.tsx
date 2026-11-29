@@ -293,7 +293,7 @@ export default function StudentPage() {
   // 평가피드백(포트폴리오)은 관리자 선생님의 학급에만 열려 있습니다(lib/features.ts).
   // 서버가 학급 담임의 role을 보고 내려주는 값입니다.
   const [evalFeedbackEnabled, setEvalFeedbackEnabled] = useState(false);
-  // 나의 성장(주간 성장)은 선생님이 학급설정에서 켠 학급에만 보입니다(classes.growth_enabled, 기본 꺼짐).
+  // 성장로그(주간 성장)은 선생님이 학급설정에서 켠 학급에만 보입니다(classes.growth_enabled, 기본 꺼짐).
   const [growthEnabled, setGrowthEnabled] = useState(false);
   const [studentTitle, setStudentTitle] = useState('별빛 새싹');
   const [studentBadgeCount, setStudentBadgeCount] = useState(0);
@@ -353,7 +353,7 @@ export default function StudentPage() {
     }
   }, [activeTab, evalFeedbackEnabled]);
 
-  // 선생님이 나의 성장을 끄면 탭에서 나옵니다(라우트도 403으로 막습니다).
+  // 선생님이 성장로그를 끄면 탭에서 나옵니다(라우트도 403으로 막습니다).
   useEffect(() => {
     if (!growthEnabled && activeTab === 'growth') setActiveTab('voyage');
   }, [activeTab, growthEnabled]);
@@ -1241,8 +1241,8 @@ export default function StudentPage() {
                 { key: 'voyage', label: '별빛여행', icon: '🚀' },
                 { key: 'emotion', label: '마음일기', icon: '💜' },
                 { key: 'learning', label: '배움성찰', icon: '📚' },
-                // 나의 성장은 선생님이 학급설정에서 켠 학급에만 보입니다.
-                ...(growthEnabled ? [{ key: 'growth', label: '나의 성장', icon: '🌱' }] : []),
+                // 성장로그는 선생님이 학급설정에서 켠 학급에만 보입니다.
+                ...(growthEnabled ? [{ key: 'growth', label: '성장로그', icon: '🌱' }] : []),
                 { key: 'groupProject', label: '프로젝트', icon: '🧩' },
                 { key: 'starBoard', label: '별빛보드', icon: '🗂️' },
                 // 평가피드백은 관리자 선생님의 학급에만 보입니다(lib/features.ts).

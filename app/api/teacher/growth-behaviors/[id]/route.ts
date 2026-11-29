@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { behaviorPatchSchema } from '@/lib/growth/validation';
 import { toBehavior } from '@/lib/growth/server';
 
-// 교사 학급설정 > 나의 성장 — 문항 하나 고치기·켜고 끄기·지우기.
+// 교사 학급설정 > 성장로그 — 문항 하나 고치기·켜고 끄기·지우기.
 // 문항 → 학급 → 담당 교사로 거슬러 확인한다. 기본 틀(class_id NULL)은 어떤 교사도 고칠 수 없다.
 // 지우기는 행을 남기고 archived_at만 채운다 — 지난 기록의 응답이 이 문항을 가리킨다.
 

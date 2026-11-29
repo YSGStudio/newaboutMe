@@ -6,7 +6,7 @@ import { addDays, formatWeekLabel, getWeekStart, isWeekStart } from '@/lib/growt
 import { loadBehaviorsForRecords, loadCategories, loadClassWeekRecords } from '@/lib/growth/server';
 import { summarizeWeek } from '@/lib/growth/insights';
 
-// 교사 "나의 성장" 탭 — 한 주 동안 학급 학생 전원의 체크 여부와 점수.
+// 교사 "성장로그" 탭 — 한 주 동안 학급 학생 전원의 체크 여부와 점수.
 // 담당 학급인지 먼저 확인한다(service role이라 RLS가 대신 막아 주지 않는다).
 // 학생 화면과 달리 점수(영역 평균)를 내려보낸다 — 교사만 보는 값이다.
 

@@ -4,7 +4,7 @@ import { serverError } from '@/lib/api-error';
 import { addDays, formatWeekLabel, getWeekStart, isWeekEditable } from '@/lib/growth/week';
 import { loadBehaviorsForRecords, loadCategories, loadWeekRecords, requireGrowthStudent } from '@/lib/growth/server';
 
-// 학생 나의 성장 첫 화면 — 이번 주·지난주 기록과 학급 문항.
+// 학생 성장로그 첫 화면 — 이번 주·지난주 기록과 학급 문항.
 // 세션의 학생 id로만 읽는다. 점수·평균은 내려보내지 않는다(PRD R29).
 
 export async function GET() {
