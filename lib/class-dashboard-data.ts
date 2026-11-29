@@ -5,6 +5,10 @@ import { EMOTION_META, EmotionType } from '@/types/domain';
 import { CATEGORY_VALENCE, WATCH_RULES, WatchReasonCode, Valence } from '@/lib/class-dashboard';
 import { getLearningStatus, isGrade, type Grade } from '@/lib/learning';
 import { gradingFor, loadGradingStats } from '@/lib/learning-access';
+import { addDays, getWeekStart } from '@/lib/growth/week';
+import { loadBehaviorsForRecords, loadClassWeekRecords } from '@/lib/growth/server';
+import { growthWatchReasons, summarizeWeek, type GrowthSummary } from '@/lib/growth/insights';
+import { GROWTH_GOALS_ENABLED } from '@/lib/features';
 
 /**
  * 학급 대시보드 집계.
@@ -44,7 +48,7 @@ export async function buildClassDashboard(classId: string, teacherId: string) {
   ] = await Promise.all([
     supabaseAdmin
       .from('classes')
-      .select('id')
+      .select('id,growth_enabled')
       .eq('id', classId)
       .eq('teacher_id', teacherId)
       .maybeSingle(),
@@ -166,6 +170,25 @@ export async function buildClassDashboard(classId: string, teacherId: string) {
     studentIds.forEach((id) => { if (!positiveTargets.has(id)) isolated.add(id); });
   }
 
+  // ── 나의 성장(학급에서 켰을 때만) ────────────────────────────────
+  // 이번 주·지난주 요약으로 "살펴볼 학생" 이유와 참여율을 만든다. 꺼진 학급은 조회하지 않는다.
+  const growthEnabled = ownedRes.data.growth_enabled === true;
+  const thisWeek = getWeekStart();
+  const lastWeek = addDays(thisWeek, -7);
+  const growthByStudent = new Map<string, { current: GrowthSummary; last: GrowthSummary }>();
+  if (growthEnabled) {
+    const records = await loadClassWeekRecords(studentIds, [thisWeek, lastWeek]);
+    const all = [...records.values()].flatMap((byWeek) => [...byWeek.values()]);
+    const behaviors = await loadBehaviorsForRecords(classId, all);
+    studentIds.forEach((id) => {
+      const byWeek = records.get(id);
+      growthByStudent.set(id, {
+        current: summarizeWeek(byWeek?.get(thisWeek) ?? null, behaviors),
+        last: summarizeWeek(byWeek?.get(lastWeek) ?? null, behaviors),
+      });
+    });
+  }
+
   // ── 살펴볼 학생 ──────────────────────────────────────────────────
   const watch = students.map((student) => {
     const reasons: WatchReasonCode[] = [];
@@ -189,6 +212,8 @@ export async function buildClassDashboard(classId: string, teacherId: string) {
 
     if (isolated.has(student.id)) reasons.push('isolated');
     if ((missedByStudent.get(student.id) ?? 0) >= WATCH_RULES.learningMissed) reasons.push('learning_late');
+    const growth = growthByStudent.get(student.id);
+    if (growth) reasons.push(...growthWatchReasons(growth.current, growth.last));
 
     return { student, reasons, daysSinceRecord: daysSince };
   }).filter((row) => row.reasons.length > 0)
@@ -286,6 +311,14 @@ export async function buildClassDashboard(classId: string, teacherId: string) {
     participation: {
       emotionRate: safeRate(recordedTodayIds.size, students.length),
       learningRate: latestActivity ? safeRate(latestSubmitted, students.length) : null,
+      // 나의 성장을 켠 학급만 값이 있다(null이면 화면에서 막대를 그리지 않음).
+      // 주간 목표를 화면에서 내린 동안(GROWTH_GOALS_ENABLED = false)에는 목표 설정률을 내보내지 않는다.
+      growthGoalRate: growthEnabled && GROWTH_GOALS_ENABLED
+        ? safeRate([...growthByStudent.values()].filter((g) => g.current.goalCount > 0).length, students.length)
+        : null,
+      growthReflectRate: growthEnabled
+        ? safeRate([...growthByStudent.values()].filter((g) => g.current.status === 'completed').length, students.length)
+        : null,
     },
     latestActivity: latestActivity ? { id: latestActivity.id, title: latestActivity.title, subject: latestActivity.subject } : null,
     activityProgress,

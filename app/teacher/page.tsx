@@ -30,6 +30,7 @@ import { canSeeEvalFeedback } from "@/lib/features";
 import EvalDashboard from "@/components/teacher/EvalDashboard";
 import LearningDashboard from "@/components/teacher/LearningDashboard";
 import ClassSettings from "@/components/teacher/ClassSettings";
+import GrowthClassBoard from "@/components/teacher/GrowthClassBoard";
 import OperatorDashboard from "@/components/teacher/OperatorDashboard";
 import VoyageDashboard from "@/components/teacher/VoyageDashboard";
 import LoginNoticeModal from "@/components/teacher/LoginNoticeModal";
@@ -129,6 +130,7 @@ export default function TeacherPage() {
     | "dashboard"
     | "class"
     | "feed"
+    | "growth"
     | "learning"
     | "groupProject"
     | "starBoard"
@@ -1443,6 +1445,13 @@ export default function TeacherPage() {
                   icon: "💜",
                   disabled: isOverClassLimit,
                 },
+                // 이번 주 나의 성장 — 학생별 체크·점수. 꺼진 학급에서는 켜는 방법을 안내한다.
+                {
+                  key: "growth",
+                  label: "나의 성장",
+                  icon: "🌱",
+                  disabled: isOverClassLimit,
+                },
                 {
                   key: "learning",
                   label: "배움성찰",
@@ -1686,6 +1695,16 @@ export default function TeacherPage() {
                 </div>
               )}
             </section>
+          )}
+
+          {activeTab === "growth" && (
+            <GrowthClassBoard
+              classId={selectedClassId}
+              onOpenSettings={() => {
+                setSettingsSection("growth");
+                setActiveTab("settings");
+              }}
+            />
           )}
 
           {activeTab === "dashboard" && (

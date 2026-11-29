@@ -1,13 +1,15 @@
 'use client';
 
 /**
- * GrowthReflect — 이번 주 성찰 4단계(학생).
+ * GrowthReflect — 이번 주 성찰(학생).
  *
- * 1 행동 돌아보기 → 2 목표 돌아보기 → 3 성찰일기 → 4 다음 주 목표. 위에 1/4~4/4 진행 표시가 있어요.
+ * 주간 목표를 쓰면 4단계: 1 행동 돌아보기 → 2 목표 돌아보기 → 3 성찰일기 → 4 다음 주 목표.
+ * 지금은 주간 목표를 내려 두어(lib/features.ts GROWTH_GOALS_ENABLED) 2단계예요: 행동 돌아보기 → 성찰일기.
+ * 목표 없이 바로 시작하고, 첫 저장에서 그 주 기록이 생겨요. 위에 진행 표시(1/2·2/2)가 있어요.
  * 고르거나 쓴 내용은 2초 동안 손을 멈추거나 "다음"을 누르면 임시 저장되고(R25),
  * 저장 상태(저장 중 / 저장됨 / 저장 실패, 다시 시도)를 진행 표시 옆에 보여 줍니다.
  * 다시 열면 마지막으로 저장한 단계부터 이어서 해요(currentStep).
- * 4단계를 저장하면 고른 목표가 다음 주 목표로 들어가고 완료 화면이 나옵니다(R26·R27).
+ * 마지막 단계를 저장하면 완료 화면이 나옵니다(R27). 목표를 쓸 때는 고른 목표가 다음 주 목표로 들어가요(R26).
  * 점수는 어디에도 보여 주지 않아요(R29).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +17,7 @@ import Notice from '@/components/ui/Notice';
 import { useConfirm } from '@/components/ui/useConfirm';
 import GrowthGoalPicker, { type GoalGroup } from '@/components/growth/GrowthGoalPicker';
 import { studentApi as api } from '@/lib/api-client';
+import { GROWTH_GOALS_ENABLED } from '@/lib/features';
 import { categoryRecommendations, nextWeekRecommendations, reflectionChips } from '@/lib/growth/recommend';
 import { validateGoals } from '@/lib/growth/validation';
 import {
@@ -47,7 +50,12 @@ type Pending = {
 };
 
 const AUTOSAVE_MS = 2000;
-const STEP_TITLES = ['행동 돌아보기', '목표 돌아보기', '성찰일기', '다음 주 목표'];
+const STEP_TITLES: Record<number, string> = { 1: '행동 돌아보기', 2: '목표 돌아보기', 3: '성찰일기', 4: '다음 주 목표' };
+/** 화면에 보이는 단계 — 단계 번호(1~4)는 DB current_step과 같게 두고, 목표를 내리면 2·4를 건너뛴다. */
+const STEPS = GROWTH_GOALS_ENABLED ? [1, 2, 3, 4] : [1, 3];
+/** 저장된 단계가 지금 쓰지 않는 단계면 그 앞의 쓰는 단계로 맞춘다(예: 목표를 쓰던 때 4단계 → 3단계). */
+const lastStep = STEPS[STEPS.length - 1];
+const toVisibleStep = (saved: number) => [...STEPS].reverse().find((s) => s <= saved) ?? STEPS[0];
 const emptyPending = (): Pending => ({ responses: {}, selfChecks: {}, reflection: {} });
 const hasPending = (p: Pending) =>
   Object.keys(p.responses).length + Object.keys(p.selfChecks).length + Object.keys(p.reflection).length > 0;
@@ -79,7 +87,7 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
         setData(d);
         const rec = d.record;
         if (rec) {
-          setStep(rec.status === 'completed' ? 1 : Math.min(Math.max(rec.currentStep, 1), 4));
+          setStep(rec.status === 'completed' ? STEPS[0] : toVisibleStep(rec.currentStep));
           setResponses(rec.responses);
           setSelfChecks(Object.fromEntries(rec.goals.map((g) => [g.id, g.selfCheck])));
           setReflection(rec.reflection);
@@ -177,9 +185,16 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
   const activeBehaviors = useMemo(() => (data?.behaviors ?? []).filter((b) => b.isActive), [data]);
   const goals = data?.record?.goals ?? [];
 
-  const liveRecord: WeekRecord | null = data?.record
+  // 목표 없이 시작한 주는 아직 기록 행이 없을 수 있어, 빈 기록을 바탕으로 칩·추천을 계산한다.
+  const baseRecord: WeekRecord | null = data
+    ? data.record ?? {
+        id: '', weekStart, status: 'goals_set', currentStep: 1, completedAt: null, goals: [], responses: {},
+        reflection: { best: '', improve: '', next: '' },
+      }
+    : null;
+  const liveRecord: WeekRecord | null = baseRecord
     ? {
-        ...data.record,
+        ...baseRecord,
         responses: Object.fromEntries(
           Object.entries(responses).filter(([id]) => activeBehaviors.some((b) => b.id === id)),
         ) as WeekRecord['responses'],
@@ -191,7 +206,7 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
 
   if (loadError) return <Notice type="error" message={loadError} />;
   if (!data) return <p className="hint">불러오는 중이에요…</p>;
-  if (!data.record || goals.length === 0) {
+  if (GROWTH_GOALS_ENABLED && (!data.record || goals.length === 0)) {
     return (
       <div className="growth-panel">
         <Notice type="info" message="먼저 이번 주 목표를 정하면 성찰을 할 수 있어요." />
@@ -237,7 +252,7 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
 
   const goTo = async (next: number) => {
     setError('');
-    if (step === 1 && next === 2) {
+    if (step === STEPS[0] && next > step) {
       const missing = activeBehaviors.filter((b) => !responses[b.id]).length;
       if (missing > 0) {
         const ok = await confirm({
@@ -256,19 +271,19 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
 
   const finish = async () => {
     setError('');
-    const checked = validateGoals(nextGoals);
+    const checked = GROWTH_GOALS_ENABLED ? validateGoals(nextGoals) : ({ ok: true, goals: undefined } as const);
     if (!checked.ok) {
       setError(checked.error);
       return;
     }
     setFinishing(true);
     try {
-      if (!(await flush(4))) return;
+      if (!(await flush(lastStep))) return;
       const send = async (replace: boolean) => {
         const res = await fetch(`/api/growth/weeks/${weekStart}/complete`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nextGoals: checked.goals, replace }),
+          body: JSON.stringify(checked.goals ? { nextGoals: checked.goals, replace } : {}),
         });
         const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string; goals?: { goalText: string }[] };
         return { res, body };
@@ -303,18 +318,19 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
         <section className="card growth-done">
           <span aria-hidden="true">🌟</span>
           <h2 style={{ margin: '0 0 8px', fontSize: 26 }}>이번 주 성찰을 마쳤어요 🌟</h2>
-          <p style={{ margin: '0 0 6px' }}>고른 목표는 {data.nextWeekLabel}의 목표로 들어갔어요.</p>
+          {GROWTH_GOALS_ENABLED && <p style={{ margin: '0 0 6px' }}>고른 목표는 {data.nextWeekLabel}의 목표로 들어갔어요.</p>}
           <p className="hint" style={{ margin: 0 }}>일요일까지는 언제든 다시 고칠 수 있어요.</p>
         </section>
         <div className="growth-actions">
           <button type="button" onClick={onExit}>처음으로</button>
-          <button type="button" className="outline" onClick={() => { setDone(false); setStep(1); }}>성찰 다시 보기</button>
+          <button type="button" className="outline" onClick={() => { setDone(false); setStep(STEPS[0]); }}>성찰 다시 보기</button>
         </div>
       </div>
     );
   }
 
   const missingCount = activeBehaviors.filter((b) => !responses[b.id]).length;
+  const stepIndex = Math.max(STEPS.indexOf(step), 0);
   const nextGroups: GoalGroup[] = (() => {
     const recs = liveRecord ? nextWeekRecommendations(liveRecord, activeBehaviors) : [];
     const groups: GoalGroup[] = recs.map((g) => ({ key: g.key, title: g.title, icon: g.key === 'try_more' ? '🌱' : '🌟', goals: g.goals }));
@@ -330,7 +346,7 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
       <section className="card">
         <div className="growth-steps">
           <span>
-            {step}/4 · {STEP_TITLES[step - 1]}
+            {stepIndex + 1}/{STEPS.length} · {STEP_TITLES[step]}
           </span>
           <span className={`growth-save-state${saveState === 'error' ? ' is-error' : ''}`} aria-live="polite">
             {saveState === 'saving' && '저장 중…'}
@@ -343,8 +359,8 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
             )}
           </span>
         </div>
-        <div className="progress-track" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step} aria-label="성찰 진행">
-          <div className="progress-fill" style={{ width: `${(step / 4) * 100}%` }} />
+        <div className="progress-track" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={stepIndex + 1} aria-label="성찰 진행">
+          <div className="progress-fill" style={{ width: `${((stepIndex + 1) / STEPS.length) * 100}%` }} />
         </div>
         <p className="hint" style={{ margin: '10px 0 0' }}>{data.weekLabel}</p>
       </section>
@@ -467,13 +483,13 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
       )}
 
       <div className="growth-actions">
-        {step > 1 ? (
-          <button type="button" className="outline" onClick={() => void goTo(step - 1)}>← 이전</button>
+        {stepIndex > 0 ? (
+          <button type="button" className="outline" onClick={() => void goTo(STEPS[stepIndex - 1])}>← 이전</button>
         ) : (
           <button type="button" className="outline" onClick={async () => { await flush(); onExit(); }}>나가기</button>
         )}
-        {step < 4 ? (
-          <button type="button" onClick={() => void goTo(step + 1)}>다음 →</button>
+        {step !== lastStep ? (
+          <button type="button" onClick={() => void goTo(STEPS[stepIndex + 1])}>다음 →</button>
         ) : (
           <button type="button" onClick={() => void finish()} disabled={finishing}>
             {finishing ? '저장 중…' : '저장하고 마치기'}

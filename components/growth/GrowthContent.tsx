@@ -4,7 +4,8 @@
  * GrowthContent — 학생 "나의 성장" 탭(이번 주 나의 성장 1단계).
  *
  * 한 탭 안에서 화면을 바꿔 가며 씁니다.
- * - 첫 화면: 이번 주(몇 월 몇 주차), 이번 주 목표, 성찰 상태(아직 안 했어요/하는 중이에요/다 했어요),
+ * 주간 목표는 지금 화면에서 내려 두었습니다(lib/features.ts GROWTH_GOALS_ENABLED) — 목표 칸·목표 정하기 화면이 안 보여요.
+ * - 첫 화면: 이번 주(몇 월 몇 주차), (목표를 쓸 때) 이번 주 목표, 성찰 상태(아직 안 했어요/하는 중이에요/다 했어요),
  *   성찰 시작·이어서 하기 버튼, 지난주 기록 요약, 나의 성장 기록 보기
  * - 목표 정하기: 지난주를 돌아보고 추천해요 → 지난주 목표 다시 하기 → 영역별 추천, 직접 쓰기(1~3개)
  * - 성찰: GrowthReflect(4단계)
@@ -21,6 +22,7 @@ import GrowthGoalPicker, { type GoalGroup } from '@/components/growth/GrowthGoal
 import GrowthReflect from '@/components/growth/GrowthReflect';
 import GrowthWeekSummary from '@/components/growth/GrowthWeekSummary';
 import { studentApi as api } from '@/lib/api-client';
+import { GROWTH_GOALS_ENABLED } from '@/lib/features';
 import { categoryRecommendations, lastWeekRecommendations, repeatLastWeekGoals } from '@/lib/growth/recommend';
 import { validateGoals } from '@/lib/growth/validation';
 import {
@@ -79,7 +81,10 @@ export default function GrowthContent() {
 function HomeView({ me, onNavigate }: { me: GrowthMeResponse; onNavigate: (view: View) => void }) {
   const current = me.current;
   const goals = current?.goals ?? [];
-  const status = current && goals.length > 0 ? current.status : 'none';
+  // 목표를 쓸 때는 목표가 있어야, 안 쓸 때는 성찰을 한 번이라도 저장해야(reflecting 이상) 시작한 주다.
+  const started = current && (GROWTH_GOALS_ENABLED ? goals.length > 0 : current.status !== 'goals_set');
+  const status = started ? current.status : 'none';
+  const canReflect = !GROWTH_GOALS_ENABLED || goals.length > 0;
   const statusClass = status === 'completed' ? ' is-done' : status === 'reflecting' ? ' is-doing' : '';
   const reflectLabel =
     status === 'completed' ? '성찰 다시 보기/고치기' : status === 'reflecting' ? '이어서 하기' : '이번 주 성찰 시작';
@@ -106,47 +111,56 @@ function HomeView({ me, onNavigate }: { me: GrowthMeResponse; onNavigate: (view:
         </section>
       )}
 
+      {GROWTH_GOALS_ENABLED ? (
       <section className="card">
-        <h3 className="growth-section-title">
-          <span aria-hidden="true">🎯</span> 이번 주 목표
-        </h3>
-        {goals.length === 0 ? (
-          <EmptyState
-            title="아직 이번 주 목표가 없어요"
-            description="이번 주에 해 보고 싶은 행동을 1~3개 정해 보세요."
-            action={
-              <button type="button" style={{ width: 'auto', minHeight: 52, fontSize: 18 }} onClick={() => onNavigate({ kind: 'goals' })}>
-                이번 주 목표 정하기
+          <h3 className="growth-section-title">
+            <span aria-hidden="true">🎯</span> 이번 주 목표
+          </h3>
+          {goals.length === 0 ? (
+            <EmptyState
+              title="아직 이번 주 목표가 없어요"
+              description="이번 주에 해 보고 싶은 행동을 1~3개 정해 보세요."
+              action={
+                <button type="button" style={{ width: 'auto', minHeight: 52, fontSize: 18 }} onClick={() => onNavigate({ kind: 'goals' })}>
+                  이번 주 목표 정하기
+                </button>
+              }
+            />
+          ) : (
+            <>
+              <ul className="growth-goal-list">
+                {goals.map((g, i) => (
+                  <li key={g.id}>
+                    <span aria-hidden="true">{i + 1}.</span>
+                    <span className="growth-goal-text">{g.goalText}</span>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="outline" style={{ marginTop: 12, minHeight: 48 }} onClick={() => onNavigate({ kind: 'goals' })}>
+                목표 고치기
               </button>
-            }
-          />
-        ) : (
-          <>
-            <ul className="growth-goal-list">
-              {goals.map((g, i) => (
-                <li key={g.id}>
-                  <span aria-hidden="true">{i + 1}.</span>
-                  <span className="growth-goal-text">{g.goalText}</span>
-                </li>
-              ))}
-            </ul>
-            <button type="button" className="outline" style={{ marginTop: 12, minHeight: 48 }} onClick={() => onNavigate({ kind: 'goals' })}>
-              목표 고치기
-            </button>
-          </>
-        )}
-      </section>
+            </>
+          )}
+        </section>
+      ) : (
+        <section className="card">
+          <h3 className="growth-section-title">
+            <span aria-hidden="true">✨</span> 이번 주 돌아보기
+          </h3>
+          <p style={{ margin: 0 }}>이번 주에 나는 어떻게 지냈나요? 행동을 하나씩 체크하고 성찰일기를 써 봐요.</p>
+        </section>
+      )}
 
       <div className="growth-actions">
         <button
           type="button"
-          disabled={goals.length === 0}
+          disabled={!canReflect}
           onClick={() => onNavigate({ kind: 'reflect', weekStart: me.weekStart })}
         >
           {reflectLabel}
         </button>
       </div>
-      {goals.length === 0 && <p className="hint" style={{ margin: '-8px 0 0' }}>목표를 먼저 정하면 성찰을 시작할 수 있어요.</p>}
+      {!canReflect && <p className="hint" style={{ margin: '-8px 0 0' }}>목표를 먼저 정하면 성찰을 시작할 수 있어요.</p>}
 
       <section className="card">
         <h3 className="growth-section-title">
@@ -257,7 +271,7 @@ function HistoryView({ onBack, onOpen }: { onBack: () => void; onOpen: (weekStar
       </section>
       <Notice type="error" message={error} />
       {!weeks && !error && <p className="hint">불러오는 중이에요…</p>}
-      {weeks && weeks.length === 0 && <EmptyState title="아직 기록이 없어요" description="이번 주 목표를 정하면 여기에 쌓여요." />}
+      {weeks && weeks.length === 0 && <EmptyState title="아직 기록이 없어요" description={GROWTH_GOALS_ENABLED ? '이번 주 목표를 정하면 여기에 쌓여요.' : '성찰을 하면 여기에 쌓여요.'} />}
       {weeks && weeks.length > 0 && (
         <ul className="growth-history-list">
           {weeks.map((w) => (

@@ -11,7 +11,19 @@ import { FakeDb } from './helpers/fake-supabase';
 const h = vi.hoisted(() => ({
   db: null as unknown as FakeDb,
   session: null as null | { kind: 'teacher' | 'student'; id: string },
+  /** 주간 목표 플래그 — 기존 흐름 테스트는 켜고, '목표 없이' 블록에서 끈다. */
+  goalsEnabled: true,
 }));
+
+vi.mock('@/lib/features', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/features')>();
+  return {
+    ...actual,
+    get GROWTH_GOALS_ENABLED() {
+      return h.goalsEnabled;
+    },
+  };
+});
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/supabase/admin', () => ({
@@ -53,6 +65,7 @@ import * as complete from '@/app/api/growth/weeks/[weekStart]/complete/route';
 import * as tBehaviors from '@/app/api/teacher/growth-behaviors/route';
 import * as tBehavior from '@/app/api/teacher/growth-behaviors/[id]/route';
 import * as tReset from '@/app/api/teacher/growth-behaviors/reset/route';
+import * as tClass from '@/app/api/teacher/growth/[classId]/route';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TEACHER_X = id(1);
@@ -118,6 +131,7 @@ async function classBehaviorIds(sid: string) {
 
 beforeEach(() => {
   seed();
+  h.goalsEnabled = true;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-27T10:00:00+09:00')); // 금요일
 });
@@ -390,5 +404,82 @@ describe('교사 문항 설정', () => {
     asStudent(STUDENT_A);
     student = await call(me.GET());
     expect(student.body.behaviors).toHaveLength(20);
+  });
+});
+
+describe('교사 나의 성장 탭 (학급 체크·점수)', () => {
+  const get = (classId: string, week?: string) =>
+    tClass.GET(new Request(`http://test/api${week ? `?week=${week}` : ''}`), { params: { classId } });
+
+  it('담당 교사만 읽는다 — 다른 교사 403, 학생 401', async () => {
+    asTeacher(TEACHER_Y);
+    expect((await call(get(CLASS_1))).status).toBe(403);
+    asStudent(STUDENT_A);
+    expect((await call(get(CLASS_1))).status).toBe(401);
+  });
+
+  it('학생 전원의 이번 주 체크·점수, 다른 반 학생은 없음, 미래 주는 이번 주로', async () => {
+    const ids = await classBehaviorIds(STUDENT_A);
+    await call(goals.PUT(json({ goals: [{ behaviorId: null, goalText: '목표', source: 'custom' }] }), p(THIS_WEEK)));
+    await call(reflection.PUT(json({ responses: { [ids[0]]: 'often', [ids[1]]: 'rarely', [ids[4]]: 'sometimes' } }), p(THIS_WEEK)));
+
+    asTeacher(TEACHER_X);
+    const res = await call(get(CLASS_1, '2026-12-07'));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ enabled: true, weekStart: THIS_WEEK, isCurrentWeek: true, nextWeek: null, prevWeek: LAST_WEEK });
+    expect(res.body.students.map((r: { student: { name: string } }) => r.student.name)).toEqual(['A', 'B']);
+    const a = res.body.students[0];
+    expect(a.summary).toMatchObject({ status: 'reflecting', answered: 3, total: 20, overall: 2 });
+    expect(a.summary.categories).toMatchObject({ 1: 2, 2: 2 });
+    expect(res.body.students[1].summary).toMatchObject({ status: 'none', answered: 0, overall: null });
+  });
+
+  it('꺼진 학급은 enabled: false', async () => {
+    asTeacher(TEACHER_X);
+    const res = await call(get(CLASS_OFF));
+    expect(res.body.enabled).toBe(false);
+  });
+});
+
+describe('주간 목표를 내렸을 때 (GROWTH_GOALS_ENABLED = false)', () => {
+  beforeEach(() => {
+    h.goalsEnabled = false;
+  });
+
+  it('목표 없이 첫 성찰 저장에서 그 주 기록이 생기고, nextGoals 없이 완료된다', async () => {
+    const ids = await classBehaviorIds(STUDENT_A);
+    const saved = await call(reflection.PUT(json({ step: 1, responses: { [ids[0]]: 'often' } }), p(THIS_WEEK)));
+    expect(saved.body).toMatchObject({ ok: true, status: 'reflecting' });
+    await call(reflection.PUT(json({ step: 3, reflection: { best: '잘했어요' } }), p(THIS_WEEK)));
+    const done = await call(complete.POST(json({}), p(THIS_WEEK)));
+    expect(done.status).toBe(200);
+    expect(done.body.record).toMatchObject({ status: 'completed', goals: [], reflection: { best: '잘했어요' } });
+    // 다음 주 행을 만들지 않는다
+    expect(h.db.rows('weekly_growth').filter((r) => r.week_start === NEXT_WEEK)).toHaveLength(0);
+  });
+
+  it('nextGoals를 보내도 무시하고 완료만 한다', async () => {
+    await classBehaviorIds(STUDENT_A);
+    const done = await call(complete.POST(json({ nextGoals: [{ behaviorId: null, goalText: '목표', source: 'custom' }] }), p(THIS_WEEK)));
+    expect(done.status).toBe(200);
+    expect(h.db.rows('weekly_goals')).toHaveLength(0);
+  });
+
+  it('지난주에 시작만 하고 못 끝낸 성찰은 월요일에 마저 할 수 있다(목표 없어도)', async () => {
+    await classBehaviorIds(STUDENT_A);
+    h.db.tables.weekly_growth = [
+      { id: id(700), student_id: STUDENT_A, class_id: CLASS_1, week_start: LAST_WEEK, status: 'reflecting', current_step: 1, completed_at: null },
+    ];
+    vi.setSystemTime(new Date('2026-11-23T10:00:00+09:00'));
+    const me1 = await call(me.GET());
+    expect(me1.body.lastWeekEditable).toBe(true);
+    expect((await call(complete.POST(json({}), p(LAST_WEEK)))).status).toBe(200);
+  });
+
+  it('잠긴 주는 목표가 없어도 새로 만들지 않고 403', async () => {
+    await classBehaviorIds(STUDENT_A);
+    const res = await call(reflection.PUT(json({ reflection: { best: 'x' } }), p('2026-11-09')));
+    expect(res.status).toBe(403);
+    expect(h.db.rows('weekly_growth')).toHaveLength(0);
   });
 });

@@ -61,7 +61,8 @@ export const saveReflectionSchema = z.object({
 });
 
 export const completeSchema = z.object({
-  nextGoals: goalListSchema,
+  /** 주간 목표를 쓰지 않으면(GROWTH_GOALS_ENABLED = false) 보내지 않는다. */
+  nextGoals: goalListSchema.optional(),
   /** 다음 주 목표가 이미 있을 때 바꿔도 된다고 학생이 확인했는지(R26). */
   replace: z.boolean().default(false),
 });

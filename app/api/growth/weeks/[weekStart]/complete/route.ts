@@ -5,6 +5,7 @@ import { addDays } from '@/lib/growth/week';
 import { goalKey } from '@/lib/growth/recommend';
 import { completeSchema } from '@/lib/growth/validation';
 import { NEXT_GOALS_EXIST } from '@/lib/growth/types';
+import { GROWTH_GOALS_ENABLED } from '@/lib/features';
 import { findWeekRow, getOrCreateWeekRow, loadWeekRecord, loadWeekRecords, replaceGoals, requireGrowthStudent } from '@/lib/growth/server';
 import { badWeek, foreignBehavior, lockedWeek } from '@/lib/growth/route-guards';
 
@@ -26,40 +27,48 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   try {
-    const row = await findWeekRow(auth.student.id, params.weekStart);
-    if (!row) return NextResponse.json({ error: '먼저 이번 주 목표를 정해 주세요.' }, { status: 404 });
-    const locked = lockedWeek(params.weekStart, row.status);
+    const existing = await findWeekRow(auth.student.id, params.weekStart);
+    if (!existing && GROWTH_GOALS_ENABLED) return NextResponse.json({ error: '먼저 이번 주 목표를 정해 주세요.' }, { status: 404 });
+    const locked = lockedWeek(params.weekStart, existing?.status ?? null);
     if (locked) return locked;
-    const foreign = await foreignBehavior(auth.student.class_id, parsed.data.nextGoals.map((g) => g.behaviorId));
-    if (foreign) return foreign;
+    const row = existing ?? (await getOrCreateWeekRow(auth.student, params.weekStart));
 
-    const nextWeekStart = addDays(params.weekStart, 7);
-    const nextRecord = (await loadWeekRecords(auth.student.id, [nextWeekStart])).get(nextWeekStart) ?? null;
-    const existingGoals = nextRecord?.goals ?? [];
-    const same =
-      existingGoals.length === parsed.data.nextGoals.length &&
-      existingGoals.every((g, i) => goalKey(g) === goalKey(parsed.data.nextGoals[i]));
-
-    if (existingGoals.length > 0 && !same && !parsed.data.replace) {
-      return NextResponse.json(
-        { error: '다음 주 목표가 이미 있어요. 바꿀까요?', code: NEXT_GOALS_EXIST, goals: existingGoals },
-        { status: 409 },
-      );
+    // 주간 목표를 쓰지 않으면 다음 주 목표 연결 없이 완료만 한다(lib/features.ts GROWTH_GOALS_ENABLED).
+    const nextGoals = GROWTH_GOALS_ENABLED ? parsed.data.nextGoals : undefined;
+    if (GROWTH_GOALS_ENABLED && !nextGoals) {
+      return NextResponse.json({ error: '다음 주 목표를 1개 이상 정해 주세요.' }, { status: 400 });
     }
+    if (nextGoals) {
+      const foreign = await foreignBehavior(auth.student.class_id, nextGoals.map((g) => g.behaviorId));
+      if (foreign) return foreign;
 
-    if (!same) {
-      const nextRow = await getOrCreateWeekRow(auth.student, nextWeekStart);
-      await replaceGoals(
-        nextRow.id,
-        // 이미 있던 목표와 같은 목표는 id를 이어 받아 그대로 둔다 — 월요일에 지난주 성찰을 끝낼 때(R28)
-        // "다음 주"가 곧 이번 주라서, 새로 넣으면 그 목표의 돌아보기 응답까지 지워진다.
-        parsed.data.nextGoals.map((g) => {
-          const same = existingGoals.find((e) => goalKey(e) === goalKey(g));
-          return same
-            ? { id: same.id, behaviorId: same.behaviorId, goalText: same.goalText, source: same.source }
-            : { behaviorId: g.behaviorId, goalText: g.goalText, source: 'carried_from_reflection' as const };
-        }),
-      );
+      const nextWeekStart = addDays(params.weekStart, 7);
+      const nextRecord = (await loadWeekRecords(auth.student.id, [nextWeekStart])).get(nextWeekStart) ?? null;
+      const existingGoals = nextRecord?.goals ?? [];
+      const same =
+        existingGoals.length === nextGoals.length && existingGoals.every((g, i) => goalKey(g) === goalKey(nextGoals[i]));
+
+      if (existingGoals.length > 0 && !same && !parsed.data.replace) {
+        return NextResponse.json(
+          { error: '다음 주 목표가 이미 있어요. 바꿀까요?', code: NEXT_GOALS_EXIST, goals: existingGoals },
+          { status: 409 },
+        );
+      }
+
+      if (!same) {
+        const nextRow = await getOrCreateWeekRow(auth.student, nextWeekStart);
+        await replaceGoals(
+          nextRow.id,
+          // 이미 있던 목표와 같은 목표는 id를 이어 받아 그대로 둔다 — 월요일에 지난주 성찰을 끝낼 때(R28)
+          // "다음 주"가 곧 이번 주라서, 새로 넣으면 그 목표의 돌아보기 응답까지 지워진다.
+          nextGoals.map((g) => {
+            const kept = existingGoals.find((e) => goalKey(e) === goalKey(g));
+            return kept
+              ? { id: kept.id, behaviorId: kept.behaviorId, goalText: kept.goalText, source: kept.source }
+              : { behaviorId: g.behaviorId, goalText: g.goalText, source: 'carried_from_reflection' as const };
+          }),
+        );
+      }
     }
 
     const { error } = await supabaseAdmin

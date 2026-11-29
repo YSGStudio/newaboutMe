@@ -5,7 +5,7 @@
  *
  * 학생이 금요일에 체크하는 행동 문항을 학급별로 관리합니다.
  * - 영역(학습과 참여 · 자기관리와 책임 · 소통과 협력 · 성장과 도전 · 마음과 생활)별 카드
- * - 문항마다 켜기/끄기 스위치, ✏️ 고치기(행동 문장 "~했어요" + 목표 문장 "~하기"), 직접 추가한 문항은 🗑️ 지우기
+ * - 문항마다 켜기/끄기 스위치, ✏️ 고치기(행동 문장 "~했어요", 주간 목표를 켰을 때만 목표 문장 "~하기"), 직접 추가한 문항은 🗑️ 지우기
  * - 영역 아래 "＋ 문항 추가", 맨 위 "기본값으로 되돌리기"(기본 20문항 복원, 추가 문항은 지움)
  * 기본 문항은 지울 수 없고 끄기만 합니다. 지운 문항도 지난 기록에서는 그대로 보입니다.
  * 처음 열면 기본 20문항이 이 학급 몫으로 복사됩니다(lib/growth/server.ts).
@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import Notice from '@/components/ui/Notice';
 import { useConfirm } from '@/components/ui/useConfirm';
 import { api } from '@/lib/api-client';
+import { GROWTH_GOALS_ENABLED } from '@/lib/features';
 import { CATEGORY_VISUAL, MAX_GOAL_LENGTH, MAX_STATEMENT_LENGTH, type GrowthBehavior, type GrowthCategory } from '@/lib/growth/types';
 
 type Props = { classId: string };
@@ -83,7 +84,8 @@ export default function GrowthBehaviorSettings({ classId }: Props) {
     try {
       const d = await api<{ behavior: GrowthBehavior }>(`/api/teacher/growth-behaviors/${b.id}`, {
         method: 'PATCH',
-        body: JSON.stringify(editDraft),
+        // 주간 목표를 내린 동안에는 목표 문장 칸이 없으니 행동 문장만 보낸다(저장된 목표 문장은 그대로).
+        body: JSON.stringify(GROWTH_GOALS_ENABLED ? editDraft : { statement: editDraft.statement }),
       });
       replaceBehavior(d.behavior);
       setEditingId('');
@@ -121,7 +123,13 @@ export default function GrowthBehaviorSettings({ classId }: Props) {
     try {
       const d = await api<{ behavior: GrowthBehavior }>('/api/teacher/growth-behaviors', {
         method: 'POST',
-        body: JSON.stringify({ classId, categoryId, ...addDraft }),
+        // 목표 문장은 DB에서 필수다. 칸을 감춘 동안에는 행동 문장으로 채워 두고, 목표를 다시 켜면 교사가 고친다.
+        body: JSON.stringify({
+          classId,
+          categoryId,
+          statement: addDraft.statement,
+          goalText: GROWTH_GOALS_ENABLED ? addDraft.goalText : addDraft.statement.trim().slice(0, MAX_GOAL_LENGTH),
+        }),
       });
       setBehaviors((prev) => [...prev, d.behavior]);
       setAddingCategory(null);
@@ -171,7 +179,7 @@ export default function GrowthBehaviorSettings({ classId }: Props) {
         <div>
           <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>행동 돌아보기 문항</h3>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
-            학생이 주마다 체크하는 행동입니다. 켜진 문항만 학생 화면과 목표 추천에 나옵니다. ({activeCount}/{behaviors.length}개 사용)
+            학생이 주마다 체크하는 행동입니다. 켜진 문항만 학생 화면{GROWTH_GOALS_ENABLED ? '과 목표 추천' : ''}에 나옵니다. ({activeCount}/{behaviors.length}개 사용)
           </p>
         </div>
         <button type="button" className="outline" style={{ width: 'auto', padding: '4px 12px', fontSize: 12 }} onClick={() => void reset()} disabled={busyId === 'reset'}>
@@ -225,7 +233,9 @@ export default function GrowthBehaviorSettings({ classId }: Props) {
                         {b.statement}
                         {!b.isDefault && <span className="badge" style={{ marginLeft: 6, fontSize: 11 }}>추가</span>}
                       </p>
-                      <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--muted)', wordBreak: 'keep-all' }}>목표: {b.goalText}</p>
+                      {GROWTH_GOALS_ENABLED && (
+                        <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--muted)', wordBreak: 'keep-all' }}>목표: {b.goalText}</p>
+                      )}
                     </div>
                     <div className="row" style={{ gap: 4 }}>
                       <button type="button" className="outline" aria-label={`${b.statement} 고치기`} style={{ width: 36, minHeight: 36, padding: 0 }} onClick={() => startEdit(b)}>
@@ -286,7 +296,7 @@ function BehaviorFields({ draft, onChange, idPrefix }: { draft: Draft; onChange:
           onChange={(e) => onChange({ ...draft, statement: e.target.value })}
         />
       </div>
-      <div>
+      {GROWTH_GOALS_ENABLED && <div>
         <label htmlFor={`${idPrefix}-goal`}>목표 문장 (목표 추천에 쓰임, ~하기)</label>
         <input
           id={`${idPrefix}-goal`}
@@ -295,7 +305,7 @@ function BehaviorFields({ draft, onChange, idPrefix }: { draft: Draft; onChange:
           placeholder="예: 친구에게 먼저 인사하기"
           onChange={(e) => onChange({ ...draft, goalText: e.target.value })}
         />
-      </div>
+      </div>}
     </>
   );
 }

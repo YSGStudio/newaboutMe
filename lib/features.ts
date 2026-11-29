@@ -74,3 +74,22 @@ export const STARBOARD_CHECKLIST_ENABLED = false;
  * 되돌리려면 — 이 값을 true로 바꿉니다.
  */
 export const STARBOARD_CARD_LABELS_DUE_ENABLED = false;
+
+/**
+ * 나의 성장 — 주간 목표 — 화면에서만 내림 (2026-11-29)
+ *
+ * 왜 내렸나: 사용자 요청으로 나의 성장을 "행동 체크 → 성찰일기" 성찰 기능에만 집중하기로 했습니다.
+ * 월요일 목표 정하기와 성찰 속 목표 돌아보기·다음 주 목표 단계를 쓰지 않습니다.
+ *
+ * 감춘 곳:
+ * - 학생 탭(components/growth/*): 첫 화면의 이번 주 목표 칸·목표 정하기 화면, 성찰 2단계(목표 돌아보기)·4단계(다음 주 목표).
+ *   성찰은 2단계(행동 돌아보기 → 성찰일기)이고, 목표 없이 바로 시작합니다.
+ * - 교사 "나의 성장" 탭의 목표 설정 인원·목표 칸, 대시보드의 "이번 주 목표 설정" 막대,
+ *   학급설정 문항 창의 "목표 문장" 입력 칸.
+ *
+ * **자료는 지우지 않았습니다.** weekly_goals 테이블·growth_behaviors.goal_text·목표 API
+ * (app/api/growth/weeks/[weekStart]/goals, complete의 nextGoals)는 그대로입니다.
+ *
+ * 되돌리려면 — 이 값을 true로 바꿉니다.
+ */
+export const GROWTH_GOALS_ENABLED = false;

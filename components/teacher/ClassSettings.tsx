@@ -222,7 +222,7 @@ export default function ClassSettings({ classId, initialSection = 'roster', lett
         <>
           <section className="card" style={{ boxShadow: 'var(--shadow-sm)' }}>
             <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>나의 성장 설정</h3>
-            <p className="hint" style={{ margin: '0 0 16px' }}>학생이 월요일에 이번 주 목표를 정하고, 금요일에 행동 돌아보기·성찰일기·다음 주 목표를 씁니다.</p>
+            <p className="hint" style={{ margin: '0 0 16px' }}>학생이 한 주를 돌아보며 아래 행동을 체크하고 성찰일기를 씁니다.</p>
             <FeatureToggle
               title="나의 성장 사용"
               hint="켜면 학생 화면에 '나의 성장' 탭이 보입니다. 꺼도 쌓인 기록은 지워지지 않습니다."

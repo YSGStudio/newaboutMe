@@ -7,6 +7,7 @@
  * 목표와 돌아보기, 성찰일기 답, (showResponses일 때) 행동 응답 표를 보여 줘요.
  * 읽기 화면이라 내용이 없는 칸은 그리지 않습니다. 점수·평균은 보여 주지 않아요(PRD R29).
  */
+import { GROWTH_GOALS_ENABLED } from '@/lib/features';
 import { CATEGORY_VISUAL, REFLECTION_QUESTIONS, RESPONSE_OPTIONS, SELF_CHECK_OPTIONS } from '@/lib/growth/types';
 import type { GrowthBehavior, GrowthCategory, WeekRecord } from '@/lib/growth/types';
 
@@ -26,7 +27,7 @@ export default function GrowthWeekSummary({ record, behaviors, categories, showR
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {record.goals.length > 0 && (
+      {GROWTH_GOALS_ENABLED && record.goals.length > 0 && (
         <div>
           <h4 className="growth-section-title" style={{ fontSize: 17 }}>
             <span aria-hidden="true">🎯</span> 목표와 돌아보기
@@ -92,7 +93,7 @@ export default function GrowthWeekSummary({ record, behaviors, categories, showR
         </div>
       )}
 
-      {record.goals.length === 0 && answers.length === 0 && (!showResponses || answered.length === 0) && (
+      {(!GROWTH_GOALS_ENABLED || record.goals.length === 0) && answers.length === 0 && (!showResponses || answered.length === 0) && (
         <p className="hint" style={{ margin: 0 }}>이 주에는 남긴 기록이 없어요.</p>
       )}
     </div>

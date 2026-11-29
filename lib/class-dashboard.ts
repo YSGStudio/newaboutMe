@@ -25,13 +25,18 @@ export type WatchReasonCode =
   | 'silent'        // 기록이 끊김
   | 'heavy'         // 부정 감정이 이어짐
   | 'isolated'      // 교우관계에서 고립 신호
-  | 'learning_late'; // 배움성찰 밀림
+  | 'learning_late'  // 배움성찰 밀림
+  | 'growth_low'     // 나의 성장 자기평가 점수 낮음
+  | 'growth_missing'; // 나의 성장 성찰을 끝내지 못함
 
 export const WATCH_REASON_META: Record<WatchReasonCode, { icon: string; label: string; detail: string }> = {
   silent:        { icon: '🔕', label: '기록이 끊김',   detail: '3일 이상 감정 기록이 없습니다.' },
   heavy:         { icon: '💧', label: '마음이 무거움', detail: '최근 감정 기록이 연속으로 부정 계열입니다.' },
   isolated:      { icon: '🍃', label: '혼자일 수 있음', detail: '교우관계 설문에서 고립 신호가 있습니다.' },
   learning_late: { icon: '📚', label: '성찰 밀림',     detail: '배움성찰 활동을 연속으로 내지 않았습니다.' },
+  // 기준값은 lib/growth/insights.ts의 GROWTH_WATCH_RULES
+  growth_low:     { icon: '🌱', label: '성장 점수 낮음', detail: '최근 나의 성장 자기평가 평균이 1.5점 이하(3점 만점)입니다.' },
+  growth_missing: { icon: '📝', label: '주간 성찰 못 끝냄', detail: '지난주 나의 성장 성찰을 시작했지만 끝내지 않았습니다.' },
 };
 
 /** 판정 기준값 — 화면 안내 문구와 서버 계산이 같은 숫자를 쓰도록 상수로 둔다. */

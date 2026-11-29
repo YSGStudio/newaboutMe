@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { saveReflectionSchema } from '@/lib/growth/validation';
-import { findWeekRow, requireGrowthStudent } from '@/lib/growth/server';
+import { findWeekRow, getOrCreateWeekRow, requireGrowthStudent } from '@/lib/growth/server';
+import { GROWTH_GOALS_ENABLED } from '@/lib/features';
 import { badWeek, foreignBehavior, lockedWeek } from '@/lib/growth/route-guards';
 
 // 성찰 임시 저장(R25) — 바뀐 칸만 받는다. 화면이 "다음"을 누르거나 2초 멈추면 부른다.
@@ -23,10 +24,12 @@ export async function PUT(req: Request, { params }: Params) {
   const { step, responses, selfChecks, reflection } = parsed.data;
 
   try {
-    const row = await findWeekRow(auth.student.id, params.weekStart);
-    if (!row) return NextResponse.json({ error: '먼저 이번 주 목표를 정해 주세요.' }, { status: 404 });
-    const locked = lockedWeek(params.weekStart, row.status);
+    const existing = await findWeekRow(auth.student.id, params.weekStart);
+    // 주간 목표를 쓸 때는 목표를 정해야 그 주 행이 생긴다. 쓰지 않으면 첫 성찰 저장에서 만든다.
+    if (!existing && GROWTH_GOALS_ENABLED) return NextResponse.json({ error: '먼저 이번 주 목표를 정해 주세요.' }, { status: 404 });
+    const locked = lockedWeek(params.weekStart, existing?.status ?? null);
     if (locked) return locked;
+    const row = existing ?? (await getOrCreateWeekRow(auth.student, params.weekStart));
 
     if (responses && Object.keys(responses).length > 0) {
       const foreign = await foreignBehavior(auth.student.class_id, Object.keys(responses));

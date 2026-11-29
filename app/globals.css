@@ -6403,3 +6403,38 @@ button.growth-history-item:hover:not(:disabled) { border-color: var(--primary); 
   button.growth-goal-option,
   button.growth-chip { transition: none; }
 }
+
+/* ── 이번 주 나의 성장 · 교사 학급 보기 (components/teacher/GrowthClassBoard) ── */
+/* 마음피드 종이 카드(.feed-post)를 그대로 쓰고, 본문 줄노트만 걷어 점수 막대가 읽히게 한다. */
+.growth-board-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fafbff; }
+.growth-board-toolbar strong { color: var(--text); font-size: 15px; }
+button.growth-board-nav { width: 36px; min-height: 36px; padding: 0; font-size: 12px; }
+.growth-board-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.growth-board-stats span { padding: 4px 10px; border-radius: 999px; background: var(--primary-soft); color: var(--muted); font-size: 12px; }
+.growth-board-stats b { color: var(--primary); }
+
+.growth-teacher-card .feed-post-body { min-height: 0; padding: 14px 18px 16px; background: #fffdf5; }
+.growth-teacher-card.is-alert { border-color: #fecaca; box-shadow: 0 0 0 2px rgba(220, 38, 38, .12), 0 8px 20px rgba(92, 72, 35, .09); }
+.growth-status.growth-status-sm { flex: 0 0 auto; padding: 3px 10px; font-size: 11px; }
+
+.growth-board-alert { margin: 0 0 10px; padding: 5px 10px; border: 1px solid #fecaca; border-radius: var(--radius-xs); background: #fef2f2; color: #991b1b; font-size: 12px; font-weight: 700; }
+.growth-board-score { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.growth-board-score strong { color: var(--text); font-size: 24px; font-weight: 800; }
+.growth-board-score small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.growth-board-counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; color: var(--muted); font-size: 12px; font-weight: 600; }
+
+.growth-board-categories { display: grid; gap: 6px; margin-bottom: 12px; }
+.growth-board-categories > div { display: grid; grid-template-columns: minmax(0, 7.5em) 1fr 2.2em; align-items: center; gap: 8px; font-size: 12px; }
+.growth-board-categories > div > span { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.growth-board-categories > div > b { color: var(--text); text-align: right; }
+.growth-board-categories .progress-track { height: 7px; background: var(--growth-soft, #e0e7ff); }
+.growth-board-categories .progress-fill { background: var(--growth-accent, var(--primary)); }
+
+.growth-board-block { padding-top: 10px; border-top: 1px dashed #d9ccab; }
+.growth-board-block + .growth-board-block { margin-top: 10px; }
+.growth-board-block h4 { margin: 0 0 6px; color: #3f3471; font-size: 12px; }
+.growth-board-block ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.growth-board-block li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; word-break: keep-all; }
+.growth-board-block li small { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
+.growth-board-block p { margin: 0 0 6px; color: #46405d; font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.growth-board-block p small { display: block; color: var(--muted); font-size: 11px; font-weight: 700; }

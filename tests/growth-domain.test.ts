@@ -174,3 +174,50 @@ describe('추천', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 });
+
+import { growthWatchReasons, scorePercent, summarizeWeek, GROWTH_WATCH_RULES } from '@/lib/growth/insights';
+
+describe('교사 요약 · 살펴볼 학생 (insights)', () => {
+  const bs = [behavior(1, 1), behavior(2, 1), behavior(3, 2), behavior(4, 2, false)];
+
+  it('요약: 응답 수·분포·전체/영역 평균, 기록 없음은 none', () => {
+    const rec = record({
+      goals: [{ id: uid(10), behaviorId: null, goalText: 'x', source: 'custom', sortOrder: 0, selfCheck: 'well' }],
+      responses: { [uid(1)]: 'often', [uid(2)]: 'rarely', [uid(3)]: 'no_chance' },
+    });
+    const s = summarizeWeek(rec, bs);
+    expect(s).toMatchObject({ status: 'reflecting', goalCount: 1, answered: 3, total: 3, overall: 2 });
+    expect(s.counts).toEqual({ often: 1, sometimes: 0, rarely: 1, no_chance: 1 });
+    expect(s.categories).toEqual({ 1: 2, 2: null });
+    expect(s.selfChecks.well).toBe(1);
+    expect(summarizeWeek(null, bs)).toMatchObject({ status: 'none', answered: 0, overall: null });
+  });
+
+  it('점수 낮음: 이번 주 응답이 있으면 이번 주, 없으면 지난주 평균으로', () => {
+    // 지난주 자리에 쓰는 기록은 완료 상태로 둔다 — 미완료면 '성찰 못 끝냄'도 함께 걸린다.
+    const low = summarizeWeek(record({ status: 'completed', responses: { [uid(1)]: 'rarely', [uid(2)]: 'sometimes' } }), bs); // 1.5
+    const high = summarizeWeek(record({ status: 'completed', responses: { [uid(1)]: 'often' } }), bs);
+    const none = summarizeWeek(null, bs);
+    expect(low.overall).toBe(GROWTH_WATCH_RULES.lowAverage);
+    expect(growthWatchReasons(low, high)).toEqual(['growth_low']);
+    expect(growthWatchReasons(none, low)).toEqual(['growth_low']);
+    expect(growthWatchReasons(high, low)).toEqual([]);
+  });
+
+  it('성찰 못 끝냄: 지난주에 시작하고 완료하지 않은 학생만 (처음 켠 주에는 아무도 안 걸림)', () => {
+    const goal = { id: uid(10), behaviorId: null, goalText: 'x', source: 'custom' as const, sortOrder: 0, selfCheck: null };
+    const none = summarizeWeek(null, bs);
+    const lastOpen = summarizeWeek(record({ status: 'goals_set', goals: [goal] }), bs);
+    const lastDone = summarizeWeek(record({ status: 'completed', goals: [goal] }), bs);
+    expect(growthWatchReasons(none, lastOpen)).toEqual(['growth_missing']);
+    expect(growthWatchReasons(none, lastDone)).toEqual([]);
+    expect(growthWatchReasons(none, none)).toEqual([]);
+    // 목표 없이 체크만 시작한 지난주도 '못 끝냄'
+    const lastStarted = summarizeWeek(record({ status: 'reflecting', responses: { [uid(1)]: 'often' } }), bs);
+    expect(growthWatchReasons(none, lastStarted)).toEqual(['growth_missing']);
+  });
+
+  it('막대 폭', () => {
+    expect([scorePercent(3), scorePercent(1.5), scorePercent(null)]).toEqual([100, 50, 0]);
+  });
+});

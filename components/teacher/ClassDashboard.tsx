@@ -20,6 +20,7 @@ import {
   WATCH_RULES,
   WatchReasonCode,
 } from '@/lib/class-dashboard';
+import { GROWTH_WATCH_RULES } from '@/lib/growth/insights';
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -42,7 +43,13 @@ export type ClassDashboardData = {
     pendingReview: number;
     unreadLetters: number;
   } | null;
-  participation: { emotionRate: number; learningRate: number | null };
+  participation: {
+    emotionRate: number;
+    learningRate: number | null;
+    /** 나의 성장 — 학급에서 켰을 때만 값이 있다(이번 주 목표 설정률·성찰 완료율). */
+    growthGoalRate?: number | null;
+    growthReflectRate?: number | null;
+  };
   latestActivity: { id: string; title: string; subject: string } | null;
   activityProgress: Array<{
     id: string;
@@ -67,7 +74,7 @@ export default function ClassDashboard({
   /** 부트스트랩이 함께 실어 준 첫 데이터. 있으면 마운트 직후 왕복 없이 바로 그린다. */
   initialData?: ClassDashboardData | null;
   /** 학생 칩을 눌렀을 때 — 성장리포트 탭으로 넘겨 상세를 열게 합니다. */
-  onNavigate?: (tab: 'feed' | 'learning' | 'letters') => void;
+  onNavigate?: (tab: 'feed' | 'growth' | 'learning' | 'letters') => void;
 }) {
   const [data, setData] = useState<ClassDashboardData | null>(initialData);
   const [loading, setLoading] = useState(false);
@@ -194,6 +201,13 @@ export default function ClassDashboard({
               <div className="class-dashboard-bars">
                 <ParticipationBar label="마음 기록" value={data.participation.emotionRate} />
                 <ParticipationBar label="최근 배움성찰" value={data.participation.learningRate} />
+                {/* 나의 성장을 켠 학급에서만 보인다 */}
+                {data.participation.growthGoalRate != null && (
+                  <ParticipationBar label="이번 주 목표 설정" value={data.participation.growthGoalRate} />
+                )}
+                {data.participation.growthReflectRate != null && (
+                  <ParticipationBar label="이번 주 성찰 완료" value={data.participation.growthReflectRate} />
+                )}
               </div>
             </div>
           </section>
@@ -212,6 +226,11 @@ export default function ClassDashboard({
               <button type="button" onClick={() => onNavigate?.('feed')}>
                 <span aria-hidden="true">💜</span><span><strong>오늘 마음 기록</strong><small>학급 마음피드 바로 확인</small></span><b>{kpi.recordedToday}/{kpi.totalStudents}</b><i aria-hidden="true">›</i>
               </button>
+              {data.participation.growthReflectRate != null && (
+                <button type="button" onClick={() => onNavigate?.('growth')}>
+                  <span aria-hidden="true">🌱</span><span><strong>나의 성장</strong><small>이번 주 체크·점수 확인</small></span><b>{data.participation.growthReflectRate}%</b><i aria-hidden="true">›</i>
+                </button>
+              )}
             </div>
           </section>
         </div>
@@ -250,7 +269,8 @@ export default function ClassDashboard({
           <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>살펴볼 학생</h3>
           <p className="hint" style={{ margin: '0 0 12px' }}>
             기록이 {WATCH_RULES.silentDays}일 이상 없거나, 부정 감정이 {WATCH_RULES.heavyStreak}회 이어지거나,
-            교우관계·배움성찰에서 신호가 있는 학생을 자동으로 모았습니다.
+            교우관계·배움성찰·나의 성장(자기평가 평균 {GROWTH_WATCH_RULES.lowAverage}점 이하, 지난주 성찰을 시작하고 못 끝냄)에서
+            신호가 있는 학생을 자동으로 모았습니다.
             판단을 대신하지 않으니 참고 자료로만 봐주세요.
           </p>
 

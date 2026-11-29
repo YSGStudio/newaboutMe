@@ -439,6 +439,8 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 
 ### 6.3.4 이번 주 나의 성장 — 주간 목표 · 성찰 4단계 (2026-11-29 승인)
 
+> 지금은 주간 목표를 화면에서 내려 두어(`GROWTH_GOALS_ENABLED = false`) 성찰이 "행동 돌아보기 → 성찰일기" 2단계이고 진행 표시도 1/2·2/2입니다. 아래 목표 관련 패턴(`.growth-picked`, `.growth-goal-option`, 목표 돌아보기 줄)은 플래그를 켜면 다시 쓰입니다.
+
 `components/growth/*`(학생 탭 "나의 성장") · `components/teacher/GrowthBehaviorSettings.tsx`(학급설정 > 나의 성장). CSS는 `globals.css`의 "이번 주 나의 성장 · 학생" 섹션(`.growth-` 접두사). 학생 화면은 **본문 18px · 선택 버튼 48px 이상**(초등 저학년 터치).
 - `.growth-panel` — 탭 루트. `font-size: 18px`, 세로 16px 간격
 - `.growth-week-card` — 첫 화면 머리. §2.4 우주여행 히어로 딥스페이스 그라디언트 + 별점, "THIS WEEK" 금색 키커 + 주차(`N월 M주차 (MM.DD ~ MM.DD)`), 오른쪽 `.growth-status` pill(기본 라일락 / `.is-doing` 배움성찰 "평가 대기" 노랑 / `.is-done` 성공 초록)
@@ -451,6 +453,7 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 - **점수·평균·순위는 그리지 않는다**(자기평가는 이모지와 문장으로만)
 - 교사 문항 창은 학급설정의 다른 섹션처럼 인라인 스타일 행 + `FeatureToggle`과 같은 스위치, 영역 카드만 `.growth-category`를 재사용한다
 - `prefers-reduced-motion`에서 선택 버튼·칩 전환을 끈다
+- **교사 학급 보기**(`components/teacher/GrowthClassBoard.tsx`, 교사 탭 "나의 성장", CSS "이번 주 나의 성장 · 교사 학급 보기" 섹션) — 마음피드 종이 카드(`.feed-post` + `.feed-card-grid`)를 그대로 쓰고 `.growth-teacher-card`로 본문 줄노트만 걷는다. 위 `.growth-board-toolbar`(◀ 주차 ▶ + 목표 설정·성찰 완료·학급 평균 pill), 카드 안 전체 평균(3점 만점) → 체크 수·🌟🙂🌱➖ 분포 → 영역별 `.progress-track` 막대(채움은 `--growth-accent`, 바탕은 `--growth-soft`) → 목표·돌아보기 → 성찰일기. 평균 1.5점 이하 학생은 `.is-alert`(`--danger` 기운 테두리) + `.growth-board-alert`. **점수는 교사 화면에서만 보인다**
 
 ### 6.4 로그인 — 좌 일러스트 / 우 폼
 

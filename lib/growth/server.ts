@@ -195,19 +195,9 @@ export async function getOrCreateWeekRow(student: { id: string; class_id: string
   return row;
 }
 
-/** 한 학생의 여러 주 기록을 한 번에 읽는다. weekStart → WeekRecord. */
-export async function loadWeekRecords(studentId: string, weekStarts: string[]): Promise<Map<string, WeekRecord>> {
-  const out = new Map<string, WeekRecord>();
-  if (weekStarts.length === 0) return out;
-  const { data: rows, error } = await supabaseAdmin
-    .from('weekly_growth')
-    .select(GROWTH_COLUMNS)
-    .eq('student_id', studentId)
-    .in('week_start', weekStarts)
-    .returns<GrowthRow[]>();
-  if (error) throw error;
-  if (!rows?.length) return out;
-
+/** weekly_growth 행들에 목표·응답·성찰을 붙여 WeekRecord로 만든다. 학생 한 명·학급 전체가 함께 쓴다. */
+async function hydrateRecords(rows: (GrowthRow & { student_id: string })[]) {
+  if (rows.length === 0) return [] as { studentId: string; record: WeekRecord }[];
   const ids = rows.map((r) => r.id);
   const [goalsRes, responsesRes, reflectionsRes] = await Promise.all([
     supabaseAdmin
@@ -225,9 +215,9 @@ export async function loadWeekRecords(studentId: string, weekStarts: string[]): 
   if (responsesRes.error) throw responsesRes.error;
   if (reflectionsRes.error) throw reflectionsRes.error;
 
-  rows.forEach((row) => {
+  return rows.map((row) => {
     const reflection = (reflectionsRes.data ?? []).find((r) => r.weekly_growth_id === row.id);
-    out.set(row.week_start, {
+    const record: WeekRecord = {
       id: row.id,
       weekStart: row.week_start,
       status: row.status,
@@ -254,7 +244,45 @@ export async function loadWeekRecords(studentId: string, weekStarts: string[]): 
         improve: reflection?.improve_action ?? '',
         next: reflection?.next_action ?? '',
       },
-    });
+    };
+    return { studentId: row.student_id, record };
+  });
+}
+
+/** 한 학생의 여러 주 기록을 한 번에 읽는다. weekStart → WeekRecord. */
+export async function loadWeekRecords(studentId: string, weekStarts: string[]): Promise<Map<string, WeekRecord>> {
+  const out = new Map<string, WeekRecord>();
+  if (weekStarts.length === 0) return out;
+  const { data: rows, error } = await supabaseAdmin
+    .from('weekly_growth')
+    .select(`${GROWTH_COLUMNS},student_id`)
+    .eq('student_id', studentId)
+    .in('week_start', weekStarts)
+    .returns<(GrowthRow & { student_id: string })[]>();
+  if (error) throw error;
+  (await hydrateRecords(rows ?? [])).forEach(({ record }) => out.set(record.weekStart, record));
+  return out;
+}
+
+/**
+ * 학급 학생들의 여러 주 기록 — 교사 화면·대시보드용. studentId → (weekStart → WeekRecord).
+ * 호출하는 쪽이 담당 학급인지 먼저 확인해야 한다(교사 라우트의 requireTeacherClass).
+ * 지금 그 학급 학생인 사람만 본다 — 반을 옮긴 학생의 예전 기록이 섞이지 않게 studentIds로 좁힌다.
+ */
+export async function loadClassWeekRecords(studentIds: string[], weekStarts: string[]) {
+  const out = new Map<string, Map<string, WeekRecord>>();
+  if (studentIds.length === 0 || weekStarts.length === 0) return out;
+  const { data: rows, error } = await supabaseAdmin
+    .from('weekly_growth')
+    .select(`${GROWTH_COLUMNS},student_id`)
+    .in('student_id', studentIds)
+    .in('week_start', weekStarts)
+    .returns<(GrowthRow & { student_id: string })[]>();
+  if (error) throw error;
+  (await hydrateRecords(rows ?? [])).forEach(({ studentId, record }) => {
+    const byWeek = out.get(studentId) ?? new Map<string, WeekRecord>();
+    byWeek.set(record.weekStart, record);
+    out.set(studentId, byWeek);
   });
   return out;
 }

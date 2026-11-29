@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { GROWTH_GOALS_ENABLED } from '@/lib/features';
 import { serverError } from '@/lib/api-error';
 import { addDays, formatWeekLabel, getWeekStart, isWeekEditable } from '@/lib/growth/week';
 import { loadBehaviorsForRecords, loadCategories, loadWeekRecords, requireGrowthStudent } from '@/lib/growth/server';
@@ -30,7 +31,10 @@ export async function GET() {
       behaviors,
       current,
       lastWeek,
-      lastWeekEditable: lastWeek ? isWeekEditable(lastWeekStart, lastWeek.status) && lastWeek.goals.length > 0 : false,
+      // 목표를 쓰지 않으면 지난주에 성찰을 시작만 해 둔 경우에도 마저 할 수 있다.
+      lastWeekEditable: lastWeek
+        ? isWeekEditable(lastWeekStart, lastWeek.status) && (GROWTH_GOALS_ENABLED ? lastWeek.goals.length > 0 : true)
+        : false,
     });
   } catch (error) {
     return serverError(error as { message?: string });

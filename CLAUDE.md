@@ -198,6 +198,10 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 
 `STARBOARD_CARD_LABELS_DUE_ENABLED = false` (`lib/features.ts`). 카드 수정 화면의 라벨·마감일 칸과 카드 위 라벨 칩·마감 표시만 감췄고, `sb_cards.labels`·`due_date` 컬럼·저장된 값·API는 그대로입니다. 카드를 저장할 때도 기존 값을 다시 보내므로 지워지지 않습니다. 되돌리려면 `true`로 바꿉니다.
 
+### 나의 성장 주간 목표 — 화면에서만 내림
+
+`GROWTH_GOALS_ENABLED = false` (`lib/features.ts`, 2026-11-29 사용자 요청: 성찰 기능에만 집중). 학생 화면의 이번 주 목표 칸·목표 정하기·성찰 2단계(목표 돌아보기)·4단계(다음 주 목표)를 감춰 성찰은 "행동 돌아보기 → 성찰일기" 2단계이고, 목표 없이 바로 시작한다(첫 성찰 저장에서 그 주 행이 생김). 교사 탭의 목표 칸·목표 설정 인원, 대시보드의 목표 설정 막대, 문항 창의 목표 문장 칸도 감췄다. `weekly_goals`·`goal_text`·목표 API는 그대로다. 되돌리려면 `true`로 바꾼다.
+
 ### 다른 기능을 내릴 때도 같은 방식으로
 
 지우지 않고 화면에서만 내리고 싶으면 `lib/features.ts`에 플래그를 추가하고, **왜 내렸는지와 되돌리는 방법을 주석으로 함께 남깁니다.** 플래그 없이 코드를 주석 처리하거나 지우지 않습니다.
@@ -211,3 +215,5 @@ PRD: `.dev/thisweek/`. 학생 탭 "나의 성장"(`components/growth/*`), 라우
 - **새 테이블 6개는 모두 RLS deny-all**(정책 없음). PRD는 학생 RLS를 가정했지만 학생은 `auth.uid()`가 NULL이라 라우트가 소유를 확인한다.
 - 주차·잠금 규칙은 `lib/growth/week.ts` 한 곳(이번 주 + 지난주 미완료는 다음 주 월요일까지).
 - 미응답은 `weekly_behavior_responses` 행 없음(`rarely`와 다름). 2단계 그래프가 이 구분을 쓴다.
+- 교사 탭 "나의 성장"(`components/teacher/GrowthClassBoard.tsx`, `GET /api/teacher/growth/[classId]?week=`)에서 학생별 체크·점수(3점 만점)를 본다. 점수는 교사 화면에만 — 학생 화면에는 내보내지 않는다.
+- 대시보드(`lib/class-dashboard-data.ts`)는 켠 학급에서만 "살펴볼 학생"에 `growth_low`(최근 자기평가 평균 ≤ 1.5)·`growth_missing`(지난주 성찰을 시작하고 못 끝냄)을, 참여 현황에 이번 주 성찰 완료율(주간 목표를 켜면 목표 설정률도)을 더한다. 기준은 `lib/growth/insights.ts`의 `GROWTH_WATCH_RULES` 한 곳.
