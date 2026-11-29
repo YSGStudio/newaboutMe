@@ -7,7 +7,7 @@
  * - 카드(출석번호 순, 마음피드 종이 카드 재사용): 상태 배지, 행동 체크 수와 🌟🙂🌱➖ 분포,
  *   전체 평균과 영역별 평균(3점 만점, 영역 색 막대), (주간 목표를 켰을 때) 목표와 돌아보기, 성찰일기
  * - 평균이 기준(1.5점) 이하인 학생은 "도움 필요" 표시 — 대시보드 "살펴볼 학생"과 같은 기준(lib/growth/insights.ts)
- * 점수는 교사 화면에서만 보입니다. 학생 화면에는 점수가 없습니다.
+ * 학생은 자기 점수만 보고, 학급 전체 점수는 이 교사 화면에서만 보입니다.
  * 학급에서 나의 성장을 켜지 않았으면 학급설정으로 가는 안내만 보여 줍니다.
  */
 import { CSSProperties, useCallback, useEffect, useState } from 'react';
@@ -110,7 +110,7 @@ export default function GrowthClassBoard({ classId, onOpenSettings }: Props) {
       <div className="row space-between" style={{ marginBottom: 12, alignItems: 'center' }}>
         <div>
           <h2 style={{ margin: 0 }}>나의 성장</h2>
-          <p className="hint" style={{ margin: '4px 0 0' }}>학생별 행동 체크와 자기평가 점수(3점 만점)입니다. 점수는 교사 화면에만 보입니다.</p>
+          <p className="hint" style={{ margin: '4px 0 0' }}>학생별 행동 체크와 자기평가 점수(3점 만점)입니다.</p>
         </div>
         <RefreshButton onClick={() => void load()} loading={loading} />
       </div>

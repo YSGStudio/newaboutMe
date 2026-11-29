@@ -6343,6 +6343,13 @@ button.growth-choice {
   transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
 }
 button.growth-choice > span:first-child { font-size: 22px; }
+.growth-choice-score { color: var(--muted); font-size: 13px; font-weight: 700; }
+button.growth-choice.is-selected .growth-choice-score { color: var(--text); }
+/* 영역 탭(Tabs 재사용) — 좁은 화면에서 줄어들어 글자가 잘리지 않게 하고, 학생 터치 크기 48px를 맞춘다. 탭 줄은 옆으로 넘긴다. */
+.growth-panel .tab { flex: 0 0 auto; min-height: 48px; font-size: 15px; }
+.growth-category-progress { margin-left: auto; color: var(--muted); font-size: 15px; font-weight: 700; }
+.growth-my-score { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 6px; margin: 14px 0 0; padding-top: 12px; border-top: 1px dashed color-mix(in srgb, var(--growth-accent) 30%, var(--border)); color: var(--muted); font-size: 16px; font-weight: 700; }
+.growth-my-score strong { color: var(--text); font-size: 22px; font-weight: 800; }
 button.growth-choice:hover:not(:disabled) { border-color: var(--growth-accent, var(--primary)); box-shadow: none; transform: none; }
 button.growth-choice.is-selected {
   border-color: var(--growth-accent, var(--primary));

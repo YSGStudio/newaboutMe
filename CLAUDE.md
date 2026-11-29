@@ -215,5 +215,6 @@ PRD: `.dev/thisweek/`. 학생 탭 "나의 성장"(`components/growth/*`), 라우
 - **새 테이블 6개는 모두 RLS deny-all**(정책 없음). PRD는 학생 RLS를 가정했지만 학생은 `auth.uid()`가 NULL이라 라우트가 소유를 확인한다.
 - 주차·잠금 규칙은 `lib/growth/week.ts` 한 곳(이번 주 + 지난주 미완료는 다음 주 월요일까지).
 - 미응답은 `weekly_behavior_responses` 행 없음(`rarely`와 다름). 2단계 그래프가 이 구분을 쓴다.
-- 교사 탭 "나의 성장"(`components/teacher/GrowthClassBoard.tsx`, `GET /api/teacher/growth/[classId]?week=`)에서 학생별 체크·점수(3점 만점)를 본다. 점수는 교사 화면에만 — 학생 화면에는 내보내지 않는다.
+- 학생 행동 체크는 영역 탭(Tabs)으로 넘기며 고르고, 선택지에 점수(🌟3 · 🙂2 · 🌱1 · ➖없음)와 영역별 "내 점수"(평균)가 보인다 — PRD R29(학생에게 점수 비노출)를 2026-11-29 사용자 요청으로 바꿨다. 다른 학생 점수·순위는 학생 화면에 내보내지 않는다.
+- 교사 탭 "나의 성장"(`components/teacher/GrowthClassBoard.tsx`, `GET /api/teacher/growth/[classId]?week=`)에서 학생별 체크·점수(3점 만점)를 본다.
 - 대시보드(`lib/class-dashboard-data.ts`)는 켠 학급에서만 "살펴볼 학생"에 `growth_low`(최근 자기평가 평균 ≤ 1.5)·`growth_missing`(지난주 성찰을 시작하고 못 끝냄)을, 참여 현황에 이번 주 성찰 완료율(주간 목표를 켜면 목표 설정률도)을 더한다. 기준은 `lib/growth/insights.ts`의 `GROWTH_WATCH_RULES` 한 곳.

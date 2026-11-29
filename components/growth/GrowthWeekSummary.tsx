@@ -5,9 +5,11 @@
  *
  * 첫 화면의 "지난주 기록"과 "나의 성장 기록" 주차 상세가 함께 씁니다.
  * 목표와 돌아보기, 성찰일기 답, (showResponses일 때) 행동 응답 표를 보여 줘요.
- * 읽기 화면이라 내용이 없는 칸은 그리지 않습니다. 점수·평균은 보여 주지 않아요(PRD R29).
+ * 읽기 화면이라 내용이 없는 칸은 그리지 않습니다. 내 점수(문항 점수·영역 평균)는 보여 주고, 다른 친구 정보는 없어요.
  */
 import { GROWTH_GOALS_ENABLED } from '@/lib/features';
+import { averageScore } from '@/lib/growth/scoring';
+import { formatScore } from '@/lib/growth/insights';
 import { CATEGORY_VISUAL, REFLECTION_QUESTIONS, RESPONSE_OPTIONS, SELF_CHECK_OPTIONS } from '@/lib/growth/types';
 import type { GrowthBehavior, GrowthCategory, WeekRecord } from '@/lib/growth/types';
 
@@ -18,7 +20,9 @@ type Props = {
   showResponses?: boolean;
 };
 
-const responseLabel = Object.fromEntries(RESPONSE_OPTIONS.map((o) => [o.value, `${o.icon} ${o.label}`]));
+const responseLabel = Object.fromEntries(
+  RESPONSE_OPTIONS.map((o) => [o.value, `${o.icon} ${o.label}${o.score === null ? '' : ` · ${o.score}점`}`]),
+);
 const selfCheckLabel = Object.fromEntries(SELF_CHECK_OPTIONS.map((o) => [o.value, `${o.icon} ${o.label}`]));
 
 export default function GrowthWeekSummary({ record, behaviors, categories, showResponses = false }: Props) {
@@ -76,6 +80,9 @@ export default function GrowthWeekSummary({ record, behaviors, categories, showR
                 <div className="growth-category-head" style={{ fontSize: 17, marginBottom: 6 }}>
                   <span aria-hidden="true" className="growth-category-icon">{c.icon}</span>
                   <span>{c.name}</span>
+                  <span className="growth-category-progress">
+                    {formatScore(averageScore(rows.map((b) => record.responses[b.id])))}점
+                  </span>
                 </div>
                 <table className="growth-response-table">
                   <tbody>

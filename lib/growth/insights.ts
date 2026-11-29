@@ -1,7 +1,7 @@
 /**
  * 이번 주 나의 성장 — 교사 화면용 요약과 "살펴볼 학생" 판정. 순수 함수만 둔다(화면·서버 공용).
  *
- * 점수는 교사 화면에서만 쓴다. 학생 화면에는 보이지 않는다(PRD R29).
+ * 학급 전체 요약·살펴볼 학생 판정은 교사 화면에서만 쓴다(학생은 자기 점수만 본다).
  * 점수 규칙은 lib/growth/scoring.ts 한 곳 — 🌟 3 · 🙂 2 · 🌱 1, ➖와 미응답은 빼고 평균.
  */
 import { averageScore, categoryAverages } from '@/lib/growth/scoring';

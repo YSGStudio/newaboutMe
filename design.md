@@ -450,7 +450,8 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 - 성찰일기 추천 — `button.growth-chip`(라일락 점선 pill, 누르면 입력칸에 문장 추가). 후보가 없으면 칩 줄을 그리지 않는다
 - 목표 고르기 — `.growth-picked`(금색 `#ffe47b` 테두리 + 크림, 고른 목표 목록 + `button.growth-remove` + 직접 쓰기 `.growth-custom`) 아래 추천 묶음. 추천 목표는 `button.growth-goal-option`(＋ 원 → 고르면 보라 ✓ 원 + `.is-selected`)
 - 하단 동작 `.growth-actions`(52px, 이전/다음·저장), 기록 목록 `button.growth-history-item`, 행동 응답 표 `.growth-response-table`, 완료 화면 `.growth-done`
-- **점수·평균·순위는 그리지 않는다**(자기평가는 이모지와 문장으로만)
+- **행동 돌아보기는 영역 탭** — 기존 `Tabs`(§5.4)로 영역 5개를 넘기며 체크한다(다 고른 영역은 이름 뒤 ✓). 카드 머리 오른쪽에 `.growth-category-progress`(고른 수/전체), 선택지 아래 `.growth-choice-score`("3점"), 카드 아래 `.growth-my-score`("내 ○○ 점수 2.5점 / 3점"). 아래 버튼은 "다음 영역: ○○ →", 마지막 영역에서 다음 단계로 (2026-11-29 사용자 요청)
+- 학생은 **자기 점수만** 본다. 다른 학생 점수·순위는 그리지 않는다
 - 교사 문항 창은 학급설정의 다른 섹션처럼 인라인 스타일 행 + `FeatureToggle`과 같은 스위치, 영역 카드만 `.growth-category`를 재사용한다
 - `prefers-reduced-motion`에서 선택 버튼·칩 전환을 끈다
 - **교사 학급 보기**(`components/teacher/GrowthClassBoard.tsx`, 교사 탭 "나의 성장", CSS "이번 주 나의 성장 · 교사 학급 보기" 섹션) — 마음피드 종이 카드(`.feed-post` + `.feed-card-grid`)를 그대로 쓰고 `.growth-teacher-card`로 본문 줄노트만 걷는다. 위 `.growth-board-toolbar`(◀ 주차 ▶ + 목표 설정·성찰 완료·학급 평균 pill), 카드 안 전체 평균(3점 만점) → 체크 수·🌟🙂🌱➖ 분포 → 영역별 `.progress-track` 막대(채움은 `--growth-accent`, 바탕은 `--growth-soft`) → 목표·돌아보기 → 성찰일기. 평균 1.5점 이하 학생은 `.is-alert`(`--danger` 기운 테두리) + `.growth-board-alert`. **점수는 교사 화면에서만 보인다**

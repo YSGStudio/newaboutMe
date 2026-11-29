@@ -14,6 +14,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Notice from '@/components/ui/Notice';
+import Tabs from '@/components/ui/Tabs';
+import { averageScore } from '@/lib/growth/scoring';
+import { formatScore } from '@/lib/growth/insights';
 import { useConfirm } from '@/components/ui/useConfirm';
 import GrowthGoalPicker, { type GoalGroup } from '@/components/growth/GrowthGoalPicker';
 import { studentApi as api } from '@/lib/api-client';
@@ -72,6 +75,8 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [error, setError] = useState('');
   const [finishing, setFinishing] = useState(false);
+  /** 행동 돌아보기에서 지금 보고 있는 영역 탭(categoryId). null이면 첫 영역. */
+  const [categoryTab, setCategoryTab] = useState<number | null>(null);
   const [done, setDone] = useState(false);
 
   const pending = useRef<Pending>(emptyPending());
@@ -330,6 +335,15 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
   }
 
   const missingCount = activeBehaviors.filter((b) => !responses[b.id]).length;
+  // 행동 돌아보기는 영역별 탭으로 본다. 켜진 문항이 있는 영역만 탭이 된다.
+  const tabCategories = data.categories.filter((c) => activeBehaviors.some((b) => b.categoryId === c.id));
+  const currentCategory = tabCategories.find((c) => c.id === categoryTab) ?? tabCategories[0] ?? null;
+  const categoryIndex = currentCategory ? tabCategories.indexOf(currentCategory) : -1;
+  const nextCategory = categoryIndex >= 0 ? tabCategories[categoryIndex + 1] ?? null : null;
+  const openCategory = (id: number) => {
+    setCategoryTab(id);
+    window.scrollTo({ top: 0 });
+  };
   const stepIndex = Math.max(STEPS.indexOf(step), 0);
   const nextGroups: GoalGroup[] = (() => {
     const recs = liveRecord ? nextWeekRecommendations(liveRecord, activeBehaviors) : [];
@@ -369,12 +383,25 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
 
       {step === 1 && (
         <>
-          <p style={{ margin: 0 }}>이번 주에 나는 어떻게 지냈나요? 행동마다 하나씩 골라 보세요.</p>
+          <p style={{ margin: 0 }}>이번 주에 나는 어떻게 지냈나요? 영역 탭을 눌러 가며 행동마다 내 점수를 골라 보세요.</p>
           {activeBehaviors.length === 0 && <Notice type="info" message="선생님이 정한 행동이 아직 없어요. 다음으로 넘어가 주세요." />}
-          {data.categories.map((c) => {
+          {currentCategory && (
+            <Tabs
+              items={tabCategories.map((c) => {
+                const list = activeBehaviors.filter((b) => b.categoryId === c.id);
+                const done = list.every((b) => responses[b.id]);
+                return { key: String(c.id), label: `${c.name}${done ? ' ✓' : ''}`, icon: c.icon };
+              })}
+              value={String(currentCategory.id)}
+              onChange={(key) => openCategory(Number(key))}
+            />
+          )}
+          {currentCategory && (() => {
+            const c = currentCategory;
             const list = activeBehaviors.filter((b) => b.categoryId === c.id);
-            if (list.length === 0) return null;
             const visual = CATEGORY_VISUAL[c.code];
+            const answered = list.filter((b) => responses[b.id]).length;
+            const myScore = averageScore(list.map((b) => responses[b.id]));
             return (
               <section
                 key={c.id}
@@ -384,6 +411,7 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
                 <h3 className="growth-category-head">
                   <span aria-hidden="true" className="growth-category-icon">{c.icon}</span>
                   <span>{c.name}</span>
+                  <span className="growth-category-progress">{answered}/{list.length}</span>
                 </h3>
                 {list.map((b) => (
                   <div key={b.id} className="growth-behavior" role="radiogroup" aria-label={b.statement}>
@@ -400,16 +428,21 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
                         >
                           <span aria-hidden="true">{o.icon}</span>
                           <span>{o.label}</span>
+                          <small className="growth-choice-score">{o.score === null ? '점수 없음' : `${o.score}점`}</small>
                         </button>
                       ))}
                     </div>
                   </div>
                 ))}
+                <p className="growth-my-score">
+                  내 {c.name} 점수 <strong>{myScore === null ? '아직 없어요' : `${formatScore(myScore)}점`}</strong>
+                  <span> / 3점</span>
+                </p>
               </section>
             );
-          })}
+          })()}
           {missingCount > 0 && activeBehaviors.length > 0 && (
-            <p className="hint" style={{ margin: 0 }}>아직 고르지 않은 행동이 {missingCount}개 있어요.</p>
+            <p className="hint" style={{ margin: 0 }}>아직 고르지 않은 행동이 모두 {missingCount}개 있어요.</p>
           )}
         </>
       )}
@@ -483,12 +516,17 @@ export default function GrowthReflect({ weekStart, onExit }: Props) {
       )}
 
       <div className="growth-actions">
-        {stepIndex > 0 ? (
+        {step === STEPS[0] && categoryIndex > 0 ? (
+          <button type="button" className="outline" onClick={() => openCategory(tabCategories[categoryIndex - 1].id)}>← 이전 영역</button>
+        ) : stepIndex > 0 ? (
           <button type="button" className="outline" onClick={() => void goTo(STEPS[stepIndex - 1])}>← 이전</button>
         ) : (
           <button type="button" className="outline" onClick={async () => { await flush(); onExit(); }}>나가기</button>
         )}
-        {step !== lastStep ? (
+        {step === STEPS[0] && nextCategory ? (
+          // 행동 돌아보기에서는 다음 영역 탭부터 차례로 — 마지막 영역에서 다음 단계로 넘어간다.
+          <button type="button" onClick={() => openCategory(nextCategory.id)}>다음 영역: {nextCategory.name} →</button>
+        ) : step !== lastStep ? (
           <button type="button" onClick={() => void goTo(STEPS[stepIndex + 1])}>다음 →</button>
         ) : (
           <button type="button" onClick={() => void finish()} disabled={finishing}>

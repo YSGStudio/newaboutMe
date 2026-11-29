@@ -2,8 +2,8 @@
  * 이번 주 나의 성장 — 화면·라우트가 함께 쓰는 타입과 고정 문구.
  *
  * 응답 값·돌아보기 값은 DB check 제약(20261129_weekly_growth.sql)과 같은 목록이다.
- * 학생 화면에는 점수를 보이지 않으므로(PRD R29) 여기에는 이모지와 문장만 둔다.
- * 점수(3·2·1)는 lib/growth/scoring.ts 안에서만 쓴다.
+ * 학생도 자기 점수(3·2·1점, 영역 평균)를 본다 — PRD R29를 사용자 요청으로 바꿈(2026-11-29).
+ * 다른 학생의 점수·순위는 여전히 학생 화면에 나오지 않는다. 점수 계산은 lib/growth/scoring.ts 한 곳.
  */
 
 export const BEHAVIOR_RESPONSES = ['often', 'sometimes', 'rarely', 'no_chance'] as const;
@@ -27,12 +27,15 @@ export const MAX_GOAL_LENGTH = 50;
 export const MAX_REFLECTION_LENGTH = 300;
 export const MAX_STATEMENT_LENGTH = 80;
 
-/** 행동 자기평가 선택지 — 기획서 문장 그대로. */
-export const RESPONSE_OPTIONS: { value: BehaviorResponse; icon: string; label: string }[] = [
-  { value: 'often', icon: '🌟', label: '자주 했어요' },
-  { value: 'sometimes', icon: '🙂', label: '가끔 했어요' },
-  { value: 'rarely', icon: '🌱', label: '거의 하지 않았어요' },
-  { value: 'no_chance', icon: '➖', label: '실천할 기회가 없었어요' },
+/**
+ * 행동 자기평가 선택지 — 기획서 문장 그대로.
+ * score는 학생 화면에도 보여 준다(2026-11-29 사용자 요청: 학생이 자기 점수를 체크). 계산은 lib/growth/scoring.ts와 같은 값.
+ */
+export const RESPONSE_OPTIONS: { value: BehaviorResponse; icon: string; label: string; score: number | null }[] = [
+  { value: 'often', icon: '🌟', label: '자주 했어요', score: 3 },
+  { value: 'sometimes', icon: '🙂', label: '가끔 했어요', score: 2 },
+  { value: 'rarely', icon: '🌱', label: '거의 하지 않았어요', score: 1 },
+  { value: 'no_chance', icon: '➖', label: '실천할 기회가 없었어요', score: null },
 ];
 
 /** 목표 돌아보기 선택지 — 기획서 문장 그대로. */
