@@ -3,8 +3,9 @@
 /**
  * BoardScreen — 작업장 화면(원본 boards/[boardId]/page.tsx + BoardClient)
  * 작업장 머리에 현재 위치와 운영 버튼을 모아 두고, 변경 신호를 받으면 보드를 다시 불러옵니다.
+ * 방(ProjectRoom)이 기억해 둔 화면이 있으면 그것부터 바로 그리고, 뒤에서 최신 화면을 받아 바꿉니다.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Notice from '@/components/ui/Notice';
 import { HIDE_MODE_LABEL } from '@/lib/starboard/hiding';
 import { pathTo } from '@/lib/starboard/tree';
@@ -19,11 +20,16 @@ type Props = {
   boardId: string;
   tree: TreeNode[];
   signals: RoomSignals;
+  /** 방이 기억해 둔 작업장 화면(작업장 id → 화면). 받을 때마다 여기에 다시 적는다. */
+  viewCache?: Map<string, BoardView>;
 };
 
-export default function BoardScreen({ project, boardId, tree, signals }: Props) {
+export default function BoardScreen({ project, boardId, tree, signals, viewCache }: Props) {
   const { api, go, isTeacher } = useSb();
-  const [view, setView] = useState<BoardView | null | undefined>(undefined);
+  // 기억한 화면이 있으면 "불러오는 중" 없이 바로 그린다. 아래 첫 요청이 최신으로 바꾼다.
+  const [view, setView] = useState<BoardView | null | undefined>(() => viewCache?.get(boardId));
+  /** 지금 화면이 기억에서 꺼낸 것이고 아직 서버로 확인하지 않았는지 */
+  const fromCache = useRef(view !== undefined);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   /** 학생별 활동 전체 화면 창(교사, 공용 작업장) */
@@ -33,12 +39,22 @@ export default function BoardScreen({ project, boardId, tree, signals }: Props) 
     try {
       const r = await api<{ view: BoardView }>(`/boards/${boardId}?rubric=1`);
       setView(r.view);
+      viewCache?.set(boardId, r.view);
+      fromCache.current = false;
       setError('');
     } catch (e) {
-      setView((v) => (v === undefined ? null : v));
+      if (fromCache.current) {
+        // 기억한 화면을 서버가 확인해 주지 않았다(권한이 사라졌거나 작업장이 지워졌을 수 있음) — 예전 화면을 남기지 않는다.
+        viewCache?.delete(boardId);
+        fromCache.current = false;
+        setView(null);
+      } else {
+        // 보던 중 잠깐의 실패는 보던 화면을 그대로 둔다.
+        setView((v) => (v === undefined ? null : v));
+      }
       setError(e instanceof Error ? e.message : '불러오지 못했습니다.');
     }
-  }, [api, boardId]);
+  }, [api, boardId, viewCache]);
 
   const mine = signals.content[boardId] ?? 0;
   useEffect(() => {

@@ -10,11 +10,16 @@
  *   - structure 변경(작업장·권한) → 트리·카드 수를 다시 부르고 열린 화면도 새로 고친다
  *   - 작업장 content 변경 → 카드 수를 다시 세고, 그 작업장을 보고 있으면 화면을 새로 고친다
  * 탭이 뒤에 있으면 usePoll이 멈춘다.
+ *
+ * 작업장 화면 기억(viewCache): 한 번 받은 작업장 화면을 이 방에 있는 동안 기억해 두고, 다시 열면 기억한 화면을
+ * 바로 그린 뒤 뒤에서 최신으로 맞춘다(BoardScreen). 작업장을 옮길 때마다 "불러오는 중"부터 기다리지 않게 하려는 것.
+ * 구조(작업장·권한)가 바뀌면 기억을 모두 비운다 — 권한이 줄어든 작업장을 예전 화면으로 보여 주지 않게.
+ * 방을 나가면(프로젝트 목록 등) 이 컴포넌트와 함께 사라진다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Notice from '@/components/ui/Notice';
 import usePoll from '@/lib/use-poll';
-import type { Project, TreeNode } from '@/lib/starboard/types';
+import type { BoardView, Project, TreeNode } from '@/lib/starboard/types';
 import { firstAccessible } from '@/lib/starboard/tree';
 import { json, useSb, type Screen } from './context';
 import ProjectSidebar from './ProjectSidebar';
@@ -41,6 +46,8 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
   const [signals, setSignals] = useState<RoomSignals>({ structure: 0, content: {} });
   const pendingCounts = useRef(new Set<string>());
   const last = useRef<Map<string, Ev> | null>(null);
+  /** 작업장 id → 마지막으로 받은 화면. 위 주석 "작업장 화면 기억" 참고. */
+  const viewCache = useRef(new Map<string, BoardView>());
 
   const loadTree = useCallback(async () => {
     const t = await api<Tree>(`/projects/${projectId}/tree?counts=skip`);
@@ -72,6 +79,7 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     if (!currentTree) return;
     last.current = next;
     if (structure || changed.length) {
+      if (structure) viewCache.current.clear();
       setSignals(s => {
         const content = { ...s.content };
         for (const id of changed) content[id] = (content[id] ?? 0) + 1;
@@ -152,6 +160,7 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
             boardId={screen.boardId}
             tree={tree.nodes}
             signals={signals}
+            viewCache={viewCache.current}
           />
         )}
         {screen.name === 'settings' && (
