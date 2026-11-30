@@ -136,6 +136,18 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
                         </button>
                         <button
                           type="button"
+                          className={b.comments_enabled ? 'sb-round-btn is-on' : 'sb-round-btn is-off'}
+                          aria-pressed={Boolean(b.comments_enabled)}
+                          aria-label={b.comments_enabled ? '학생 댓글 켜짐 — 눌러서 끄기' : '학생 댓글 꺼짐 — 눌러서 켜기'}
+                          title={b.comments_enabled ? '학생 댓글 켜짐' : '학생 댓글 꺼짐'}
+                          disabled={pending}
+                          data-testid="toggle-comments"
+                          onClick={() => toggle({ comments_enabled: !b.comments_enabled })}
+                        >
+                          <span aria-hidden="true">💬</span>
+                        </button>
+                        <button
+                          type="button"
                           className={b.peer_review ? 'sb-round-btn is-on' : 'sb-round-btn is-off'}
                           aria-pressed={Boolean(b.peer_review)}
                           aria-label={b.peer_review ? '학생끼리 평가 켜짐 — 눌러서 끄기' : '학생끼리 평가 꺼짐 — 눌러서 켜기'}

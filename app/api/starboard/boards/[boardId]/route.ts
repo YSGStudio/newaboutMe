@@ -31,6 +31,14 @@ export async function GET(req: Request, { params }: Params) {
     if (criteriaError) return dbFail(criteriaError);
     view.criteria = (rows ?? []).map((row) => row.criterion as unknown as Criterion);
   }
+  // 카드 댓글과 학생 댓글 허용 여부(개인 보드는 부모 작업장 설정)
+  const [comments, flag] = await Promise.all([
+    supabaseAdmin.rpc('sb_get_board_comments', { p_board: ctx.board.id, ...who(auth.actor) }),
+    supabaseAdmin.from('sb_boards').select('comments_enabled').eq('id', view.board.evaluation_board_id).maybeSingle(),
+  ]);
+  if (comments.error) return dbFail(comments.error);
+  view.comments = (comments.data ?? {}) as BoardView['comments'];
+  view.board.comments_enabled = Boolean(flag.data?.comments_enabled);
   return NextResponse.json({ view });
 }
 
@@ -58,7 +66,7 @@ export async function PATCH(req: Request, { params }: Params) {
     if (!ACCESS.includes(body.default_access as string)) return jsonError('권한 값이 올바르지 않습니다.', 400);
     patch.default_access = body.default_access;
   }
-  for (const k of ['show_criteria', 'revealed', 'peer_review'] as const) {
+  for (const k of ['show_criteria', 'revealed', 'peer_review', 'comments_enabled'] as const) {
     if (body[k] !== undefined) {
       if (typeof body[k] !== 'boolean') return jsonError('설정 값이 올바르지 않습니다.', 400);
       patch[k] = body[k];

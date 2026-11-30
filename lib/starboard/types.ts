@@ -91,6 +91,8 @@ export type CardView = {
   author_role?: "teacher" | "student" | null;
   can_edit: boolean;
   attachments: AttachmentView[];
+  /** 화면에 먼저 보이고 아직 저장 중인 카드(낙관적 업데이트) */
+  pending?: boolean;
 };
 
 export type BoardInfo = {
@@ -110,6 +112,8 @@ export type BoardInfo = {
   card_fields?: CardField[];
   /** 평가 작업장에서 학생끼리 평가하기 */
   peer_review?: boolean;
+  /** 학생 댓글 허용(교사 💬 아이콘). 개인 보드는 부모 작업장 설정 */
+  comments_enabled?: boolean;
   /** 지금 보고 있는 사람 */
   viewer_id?: string | null;
   access: Access | "teacher";
@@ -118,11 +122,27 @@ export type BoardInfo = {
   has_personal_children: boolean;
 };
 
+/** 카드 댓글(가리기 규칙을 적용해 서버가 내려준 것) */
+export type CommentView = {
+  id: string;
+  body: string;
+  created_at: string;
+  is_mine: boolean;
+  author_role: "teacher" | "student";
+  author_id: string | null;
+  author_name: string | null;
+  can_delete: boolean;
+  /** 화면에 먼저 보이고 아직 저장(검사) 중인 댓글 */
+  pending?: boolean;
+};
+
 export type BoardView = {
   board: BoardInfo;
   columns: ColumnView[];
   cards: CardView[];
   criteria: Criterion[];
+  /** 카드 id → 댓글 목록(작업장 화면 라우트가 붙인다) */
+  comments?: Record<string, CommentView[]>;
   my_evaluation: {
     levels: Record<string, number>;
     feedback: string;

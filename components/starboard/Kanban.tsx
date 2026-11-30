@@ -7,7 +7,7 @@
  * 섹션이 없으면 교사에게 "멤버별로 나누기 / 직접 만들기" 안내를, 학생에게 빈 보드 안내를 보여 줍니다.
  * readOnly는 평가 화면에서 대상 보드를 읽기 전용으로 보여 줄 때 씁니다.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   DndContext,
   KeyboardSensor,
@@ -35,6 +35,7 @@ import { ACCEPT_FILES, checkFile, parseLinks } from '@/lib/starboard/upload';
 import LinkDraftInput from './attachments/LinkDraftInput';
 import { STARBOARD_CARD_LABELS_DUE_ENABLED, STARBOARD_CHECKLIST_ENABLED } from '@/lib/features';
 import CardModal from './CardModal';
+import CardComments, { CommentsProvider } from './CardComments';
 import { CardContentInputs, CardContentView } from './CardContent';
 import { PeerReviewModal, ReviewSummaryModal, RubricModal, memberName } from './ReviewModals';
 
@@ -42,9 +43,16 @@ function sortCards(cards: CardView[]) {
   return [...cards].sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
 }
 
+/**
+ * 낙관적 업데이트: apply로 화면을 먼저 바꾸고 work로 저장한다.
+ * 저장이 끝나면(성공·실패 모두) 서버 화면을 다시 받은 뒤에 화면 변경을 걷어 내므로 깜빡이지 않는다.
+ * 실패하면 화면은 서버 상태로 돌아가고 오류를 다시 던진다(부르는 쪽이 글을 되살리거나 안내한다).
+ */
+export type Optimistic = (apply: (v: BoardView) => BoardView, work: () => Promise<unknown>) => Promise<void>;
+
 type Props = {
   view: BoardView;
-  onChanged: () => void;
+  onChanged: () => void | Promise<void>;
   readOnly?: boolean;
   heading?: ReactNode;
   actions?: ReactNode;
@@ -52,8 +60,26 @@ type Props = {
   appearance?: 'workspace';
 };
 
-export default function Kanban({ view, onChanged, readOnly, heading, actions, status, appearance }: Props) {
+export default function Kanban({ view: serverView, onChanged, readOnly, heading, actions, status, appearance }: Props) {
   const { api, isTeacher } = useSb();
+  // 저장 중인 변경(카드 올리기·고치기·지우기, 댓글 쓰기·지우기)을 서버 화면 위에 겹친다.
+  // 3초 폴링으로 서버 화면이 새로 와도 저장이 끝날 때까지 계속 겹쳐 보여 준다.
+  const [ops, setOps] = useState<{ id: number; apply: (v: BoardView) => BoardView }[]>([]);
+  const opSeq = useRef(0);
+  const view = useMemo(() => ops.reduce((v, op) => op.apply(v), serverView), [ops, serverView]);
+  const applyOptimistic = useCallback<Optimistic>(
+    async (apply, work) => {
+      const id = ++opSeq.current;
+      setOps((list) => [...list, { id, apply }]);
+      try {
+        await work();
+      } finally {
+        await Promise.resolve(onChanged()).catch(() => {});
+        setOps((list) => list.filter((op) => op.id !== id));
+      }
+    },
+    [onChanged],
+  );
   const [optimistic, setOptimistic] = useState<{ base: CardView[]; cards: CardView[] } | null>(null);
   const cards = optimistic && optimistic.base === view.cards ? optimistic.cards : view.cards;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -130,6 +156,66 @@ export default function Kanban({ view, onChanged, readOnly, heading, actions, st
     doMove(card, overCard.column_id, idx);
   };
 
+  // 카드 올리기(낙관적): 창을 닫고 카드를 바로 보인 뒤 저장한다. 실패하면 적은 내용 그대로 창을 다시 연다.
+  const [retry, setRetry] = useState<{ columnId: string; draft: CardDraft; error: string } | null>(null);
+  const submitCard = (column: ColumnView, draft: CardDraft) => {
+    setComposeId(null);
+    setRetry(null);
+    const position = (byColumn.get(column.id) ?? []).reduce((last, card) => Math.max(last, card.position), 0) + 1;
+    const now = new Date().toISOString();
+    const tempId = `pending-${Date.now()}`;
+    const template = view.board.card_fields ?? [];
+    const temp: CardView = {
+      id: tempId,
+      column_id: column.id,
+      title: draft.title.trim(),
+      body: template.length ? '' : draft.body,
+      fields: template.length ? draft.values : {},
+      labels: [],
+      due_date: null,
+      checklist: [],
+      position,
+      created_at: now,
+      updated_at: now,
+      is_mine: true,
+      author_id: view.board.viewer_id ?? null,
+      author_name: null,
+      author_role: isTeacher ? 'teacher' : 'student',
+      can_edit: false,
+      attachments: [],
+      pending: true,
+    };
+    // 서버가 카드 id를 돌려준 뒤 폴링으로 진짜 카드가 먼저 오면 임시 카드는 그리지 않는다(두 장으로 보이지 않게)
+    let createdId: string | null = null;
+    applyOptimistic(
+      (v) => (createdId && v.cards.some((c) => c.id === createdId) ? v : { ...v, cards: [...v.cards, temp] }),
+      async () => {
+        const created = await api<{ id: string }>(
+          `/boards/${view.board.id}/cards`,
+          json('POST', {
+            columnId: column.id,
+            position,
+            title: draft.title,
+            body: temp.body,
+            fields: temp.fields,
+            labels: [],
+            due_date: null,
+            checklist: [],
+          }),
+        );
+        createdId = created.id;
+        // 첨부는 카드가 생긴 뒤에 올린다. 하나가 실패해도 나머지는 계속 올리고, 실패한 것만 알려 준다.
+        const failed: string[] = [];
+        for (const f of draft.files) await uploadCardFile(api, created.id, f.file).catch((err: Error) => failed.push(`${f.file.name}: ${err.message}`));
+        for (const url of parseLinks(draft.linkText).urls) await addCardLink(api, created.id, url).catch((err: Error) => failed.push(`${url}: ${err.message}`));
+        setError(failed.length ? `카드는 올렸지만 첨부 ${failed.length}개를 올리지 못했어요. ${failed.join(' ')}` : '');
+      },
+    ).catch((e: Error) => {
+      setRetry({ columnId: column.id, draft, error: e.message || '올리지 못했어요.' });
+      setComposeId(column.id);
+    });
+  };
+
   const openCard = cards.find((c) => c.id === openId) ?? null;
   const canWrite = view.board.can_write && !readOnly;
   const template = view.board.card_fields ?? [];
@@ -157,8 +243,17 @@ export default function Kanban({ view, onChanged, readOnly, heading, actions, st
     return null;
   };
 
+  // 카드 댓글: 교사는 언제나, 학생은 작업장 댓글이 켜져 있을 때 쓴다(서버도 같은 규칙)
+  const commentsEnv = {
+    byCard: view.comments ?? {},
+    canWrite: isTeacher || Boolean(view.board.comments_enabled),
+    readOnly: Boolean(readOnly),
+    viewerId: view.board.viewer_id ?? null,
+    optimistic: applyOptimistic,
+  };
+
   return (
-    <>
+    <CommentsProvider value={commentsEnv}>
       {heading && (
         <header className="sb-board-head sb-space-header">
           {heading}
@@ -213,13 +308,16 @@ export default function Kanban({ view, onChanged, readOnly, heading, actions, st
       {composeColumn && (
         <AddCard
           key={composeColumn.id}
-          boardId={view.board.id}
           columnId={composeColumn.id}
           columnName={composeColumn.name}
           template={template}
-          lastPosition={(byColumn.get(composeColumn.id) ?? []).reduce((last, card) => Math.max(last, card.position), 0)}
-          onAdded={onChanged}
-          onClose={() => setComposeId(null)}
+          initial={retry?.columnId === composeColumn.id ? retry.draft : undefined}
+          initialError={retry?.columnId === composeColumn.id ? retry.error : undefined}
+          onSubmit={(draft) => submitCard(composeColumn, draft)}
+          onClose={() => {
+            setComposeId(null);
+            setRetry(null);
+          }}
         />
       )}
       {showRubric && <RubricModal criteria={view.criteria} onClose={() => setShowRubric(false)} />}
@@ -238,9 +336,11 @@ export default function Kanban({ view, onChanged, readOnly, heading, actions, st
           columns={columns}
           onClose={() => setOpenId(null)}
           onChanged={onChanged}
+          optimistic={readOnly ? undefined : applyOptimistic}
+          onError={setError}
         />
       )}
-    </>
+    </CommentsProvider>
   );
 }
 
@@ -335,19 +435,20 @@ function Column({ col, cards, workspace, onWrite, thumbnailUrls, template, readO
 }
 
 function CardItem({ card, template, thumbnailUrls, readOnly, onOpen, onReview }: { card: CardView; template: CardField[]; thumbnailUrls: Record<string, string>; readOnly: boolean; onOpen: () => void; onReview?: () => void }) {
-  const movable = card.can_edit && !readOnly;
+  const movable = card.can_edit && !readOnly && !card.pending;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: card.id, disabled: !movable });
   const done = card.checklist.filter((c) => c.done).length;
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }}
-      className={card.is_mine ? 'sb-card is-mine' : 'sb-card'}
+      className={['sb-card', card.is_mine && 'is-mine', card.pending && 'is-pending'].filter(Boolean).join(' ')}
+      aria-busy={card.pending || undefined}
       data-testid="card"
       data-card-title={card.title}
     >
       <div {...attributes} {...listeners} className={movable ? 'sb-card-inner is-movable' : 'sb-card-inner'}>
-        <button type="button" className="sb-card-open" onClick={onOpen}>
+        <button type="button" className="sb-card-open" onClick={card.pending ? undefined : onOpen} disabled={card.pending}>
           {STARBOARD_CARD_LABELS_DUE_ENABLED && card.labels.length > 0 && (
             <span className="sb-labels">
               {card.labels.map((l) => (
@@ -379,6 +480,7 @@ function CardItem({ card, template, thumbnailUrls, readOnly, onOpen, onReview }:
           </button>
         </div>
       )}
+      {card.pending ? <p className="sb-card-saving" role="status">올리는 중…</p> : <CardComments cardId={card.id} />}
     </li>
   );
 }
@@ -386,26 +488,30 @@ function CardItem({ card, template, thumbnailUrls, readOnly, onOpen, onReview }:
 /** 섹션 머리의 ✏️로 여닫는 글쓰기 칸: 제목 + 보드 카드 형식(기본: 내용) */
 type PendingFile = { id: string; file: File; kind: 'image' | 'pdf' | 'video'; url: string };
 
-function AddCard({ boardId, columnId, columnName, template, lastPosition, onAdded, onClose }: {
-  boardId: string;
+/** 쓰기 창에 적은 내용 — 저장에 실패하면 이 내용으로 창을 다시 연다 */
+export type CardDraft = { title: string; body: string; values: CardFieldValues; files: { file: File; kind: PendingFile['kind'] }[]; linkText: string };
+
+function AddCard({ columnId, columnName, template, initial, initialError, onSubmit, onClose }: {
   columnId: string;
   columnName: string;
   template: CardField[];
-  lastPosition: number;
-  onAdded: () => void;
+  /** 저장에 실패해 다시 연 경우의 내용 */
+  initial?: CardDraft;
+  initialError?: string;
+  /** 올리기: 창을 닫고 카드를 화면에 먼저 보인 뒤 저장한다(Kanban.submitCard) */
+  onSubmit: (draft: CardDraft) => void;
   onClose: () => void;
 }) {
-  const { api } = useSb();
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [values, setValues] = useState<CardFieldValues>({});
-  const [error, setError] = useState('');
-  const [pending, setPending] = useState(false);
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [body, setBody] = useState(initial?.body ?? '');
+  const [values, setValues] = useState<CardFieldValues>(initial?.values ?? {});
+  const [error, setError] = useState(initialError ?? '');
   // 올리기 전에 고른 첨부 — 카드를 만든 뒤 차례로 올린다. 미리보기는 브라우저 안 주소(objectURL)로 바로 그린다.
-  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [files, setFiles] = useState<PendingFile[]>(() =>
+    (initial?.files ?? []).map((f) => ({ id: `${f.file.name}-${f.file.size}-${Math.random()}`, file: f.file, kind: f.kind, url: URL.createObjectURL(f.file) })),
+  );
   // 링크 칸 — 넣기 버튼 없이, 카드를 올릴 때 칸에 붙여 넣은 주소를 모두 첨부한다.
-  const [linkText, setLinkText] = useState('');
-  const [progress, setProgress] = useState('');
+  const [linkText, setLinkText] = useState(initial?.linkText ?? '');
   // 쓰기 창을 닫을 때 남은 미리보기 주소를 풀어 준다(빼기·올리기에서는 그때그때 푼다).
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -433,65 +539,23 @@ function AddCard({ boardId, columnId, columnName, template, lastPosition, onAdde
   return (
     <dialog ref={dialogRef} className="sb-modal sb-compose-dialog" aria-label="카드 쓰기" onCancel={(e) => {
       e.preventDefault();
-      if (!pending) onClose();
+      onClose();
     }}>
       <header className="sb-modal-head">
         <div className="sb-flex-1">
           <h2 className="sb-modal-title">카드 쓰기</h2>
           <p className="sb-meta">{columnName}</p>
         </div>
-        <button type="button" className="sb-icon-btn sb-close" aria-label="닫기" disabled={pending} onClick={onClose}>×</button>
+        <button type="button" className="sb-icon-btn sb-close" aria-label="닫기" onClick={onClose}>×</button>
       </header>
       <form
         className="sb-composer"
         data-testid="card-composer"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (pending || !title.trim()) return;
-          setPending(true);
-          try {
-            const created = await api<{ id: string }>(
-              `/boards/${boardId}/cards`,
-              json('POST', {
-                columnId,
-                position: lastPosition + 1,
-                title,
-                body: template.length ? '' : body,
-                fields: template.length ? values : {},
-                labels: [],
-                due_date: null,
-                checklist: [],
-              }),
-            );
-            // 첨부는 카드가 생긴 뒤에 올린다. 하나가 실패해도 나머지는 계속 올리고, 실패한 것만 알려 준다.
-            const links = parseLinks(linkText).urls;
-            const total = files.length + links.length;
-            const failed: string[] = [];
-            let done = 0;
-            for (const f of files) {
-              setProgress(`첨부 올리는 중 (${++done}/${total})`);
-              await uploadCardFile(api, created.id, f.file).catch((err: Error) => failed.push(`${f.file.name}: ${err.message}`));
-            }
-            for (const url of links) {
-              setProgress(`첨부 올리는 중 (${++done}/${total})`);
-              await addCardLink(api, created.id, url).catch((err: Error) => failed.push(`${url}: ${err.message}`));
-            }
-            setProgress('');
-            setTitle('');
-            setBody('');
-            setValues({});
-            files.forEach((f) => URL.revokeObjectURL(f.url));
-            setFiles([]);
-            setLinkText('');
-            setError(failed.length ? `카드는 올렸지만 첨부 ${failed.length}개를 올리지 못했어요. ${failed.join(' ')}` : '');
-            onAdded();
-            if (!failed.length) onClose();
-          } catch (err) {
-            setError(err instanceof Error ? err.message : '올리지 못했어요.');
-          } finally {
-            setPending(false);
-            setProgress('');
-          }
+          if (!title.trim()) return;
+          // 창을 바로 닫고 카드를 먼저 보여 준다. 저장·첨부 올리기는 Kanban이 뒤에서 한다.
+          onSubmit({ title, body, values, files: files.map((f) => ({ file: f.file, kind: f.kind })), linkText });
         }}
         onKeyDown={(e) => {
           // 한 줄 칸에서 Enter는 다음 칸으로, Ctrl/⌘+Enter는 올리기
@@ -520,7 +584,7 @@ function AddCard({ boardId, columnId, columnName, template, lastPosition, onAdde
               className="sb-sr-only"
               accept={ACCEPT_FILES}
               multiple
-              disabled={pending}
+             
               data-testid="composer-file-input"
               onChange={(e) => {
                 pick(e.target.files);
@@ -528,7 +592,7 @@ function AddCard({ boardId, columnId, columnName, template, lastPosition, onAdde
               }}
             />
           </label>
-          <LinkDraftInput id={`new-${columnId}-links`} value={linkText} onChange={setLinkText} disabled={pending} />
+          <LinkDraftInput id={`new-${columnId}-links`} value={linkText} onChange={setLinkText} />
           {files.length > 0 && (
             <ul className="sb-pending-list" aria-label="넣은 첨부 미리보기" data-testid="composer-previews">
               {files.map((f) => (
@@ -547,7 +611,7 @@ function AddCard({ boardId, columnId, columnName, template, lastPosition, onAdde
                     type="button"
                     className="sb-pending-remove"
                     aria-label={`${f.file.name} 빼기`}
-                    disabled={pending}
+                   
                     onClick={() => {
                       URL.revokeObjectURL(f.url);
                       setFiles((prev) => prev.filter((x) => x.id !== f.id));
@@ -562,8 +626,8 @@ function AddCard({ boardId, columnId, columnName, template, lastPosition, onAdde
         </div>
         {error && <p className="sb-error">{error}</p>}
         <div className="sb-modal-actions">
-          <button type="button" className="sb-btn ghost" disabled={pending} onClick={onClose}>취소</button>
-          <button className="sb-btn" disabled={pending || !title.trim()}>{pending ? progress || '올리는 중…' : '카드 올리기'}</button>
+          <button type="button" className="sb-btn ghost" onClick={onClose}>취소</button>
+          <button className="sb-btn" disabled={!title.trim()}>카드 올리기</button>
         </div>
       </form>
     </dialog>

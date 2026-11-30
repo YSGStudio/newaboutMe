@@ -28,3 +28,17 @@ export function formatKST(iso: string, format: KSTFormat = "datetime"): string {
   const time = `${p.ampm} ${p.h12}:${p.min}`;
   return format === "monthDayTime" ? `${p.m}. ${p.d}. ${time}` : `${p.y}. ${p.m}. ${p.d}. ${time}`;
 }
+
+/** 댓글 시각: 방금 · N분 전 · N시간 전 · N일 전, 일주일이 넘으면 날짜(한국 시간) */
+export function timeAgo(iso: string, now: number = Date.now()): string {
+  const diff = Math.max(0, now - new Date(iso).getTime());
+  const min = Math.floor(diff / 60_000);
+  if (min < 1) return "방금";
+  if (min < 60) return `${min}분 전`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour}시간 전`;
+  const day = Math.floor(hour / 24);
+  if (day < 7) return `${day}일 전`;
+  const p = parts(iso);
+  return `${p.m}. ${p.d}.`;
+}

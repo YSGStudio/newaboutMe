@@ -7,7 +7,7 @@
  * 저장하거나 취소하면 다시 읽기 화면으로 돌아갑니다.
  * 교사는 그 작업장의 모든 카드(학생 카드 포함)를 지울 수 있어서, 읽기 화면 머리의 🗑로 바로 지웁니다(서버 sb_can_write_card가 담임 교사를 허용).
  * 라벨·마감일은 lib/features.ts STARBOARD_CARD_LABELS_DUE_ENABLED로 화면에서 내렸습니다(저장된 값은 그대로 다시 보냄).
- * 아래에 첨부(목록 — 읽기 화면에서는 첨부가 있을 때만), 활동 기록을 보여 줍니다.
+ * 아래에 첨부(목록 — 읽기 화면에서는 첨부가 있을 때만), 댓글(읽기 화면), 활동 기록을 보여 줍니다.
  * 수정 화면의 링크 칸은 넣기 버튼이 없습니다 — 주소를 붙여 넣고 저장하면 함께 첨부되고, 붙여 넣는 동안 미리보기가 보입니다.
  * 체크리스트는 lib/features.ts STARBOARD_CHECKLIST_ENABLED로 화면에서 내렸습니다(저장된 항목은 그대로 유지).
  */
@@ -23,13 +23,27 @@ import LinkDraftInput from './attachments/LinkDraftInput';
 import { addCardLink } from './attachments/upload-client';
 import { parseLinks } from '@/lib/starboard/upload';
 import { CardContentInputs, CardContentView } from './CardContent';
+import CardComments from './CardComments';
+import type { Optimistic } from './Kanban';
 import { STARBOARD_CARD_LABELS_DUE_ENABLED, STARBOARD_CHECKLIST_ENABLED } from '@/lib/features';
 
 const ACTION_LABEL: Record<Activity['action'], string> = { create: '만듦', update: '수정함', move: '옮김', delete: '삭제함' };
 
-type Props = { workspace?: boolean; card: CardView; boardId: string; template: CardField[]; columns: ColumnView[]; onClose: () => void; onChanged: () => void };
+type Props = {
+  workspace?: boolean;
+  card: CardView;
+  boardId: string;
+  template: CardField[];
+  columns: ColumnView[];
+  onClose: () => void;
+  onChanged: () => void;
+  /** 화면에 먼저 반영하고 저장하는 도구(Kanban). 카드 고치기·지우기에 쓴다. */
+  optimistic?: Optimistic;
+  /** 창을 닫은 뒤의 실패(카드 지우기)를 칸반에 알린다 */
+  onError?: (message: string) => void;
+};
 
-export default function CardModal({ workspace, card, boardId, template, columns, onClose, onChanged }: Props) {
+export default function CardModal({ workspace, card, boardId, template, columns, onClose, onChanged, optimistic, onError }: Props) {
   const { api, isTeacher, confirm } = useSb();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -86,29 +100,56 @@ export default function CardModal({ workspace, card, boardId, template, columns,
     setEditing(false);
   };
 
-  const save = (patch?: { checklist?: ChecklistItem[] }, after?: () => void) =>
-    run(async () => {
-      await api(
-        `/cards/${card.id}`,
-        json('PATCH', {
-          title,
-          body,
-          fields: template.length ? values : (card.fields ?? {}),
-          // 칸을 감춘 동안에는 저장된 값을 그대로 보낸다 — 지워지지 않게.
-          labels: STARBOARD_CARD_LABELS_DUE_ENABLED ? labels.split(',').map((s) => s.trim()).filter(Boolean) : card.labels,
-          due_date: STARBOARD_CARD_LABELS_DUE_ENABLED ? due || null : card.due_date,
-          checklist: patch?.checklist ?? checklist,
-        }),
-      );
-      // 저장 버튼으로 저장할 때 링크 칸에 붙여 넣은 주소도 함께 첨부한다(넣기 버튼 없음).
-      if (patch) return;
-      const failed: string[] = [];
-      for (const url of parseLinks(linkText).urls) {
-        await addCardLink(api, card.id, url).catch(() => failed.push(url));
-      }
-      setLinkText(failed.join('\n'));
-      if (failed.length) throw new Error(`카드는 저장했지만 링크 ${failed.length}개를 붙이지 못했어요. 주소를 확인하고 다시 저장해 주세요.`);
-    }, after);
+  /** 저장할 값(체크리스트만 바꾸는 저장이면 patch.checklist) */
+  const nextValues = (patch?: { checklist?: ChecklistItem[] }) => ({
+    title,
+    body,
+    fields: template.length ? values : (card.fields ?? {}),
+    // 칸을 감춘 동안에는 저장된 값을 그대로 보낸다 — 지워지지 않게.
+    labels: STARBOARD_CARD_LABELS_DUE_ENABLED ? labels.split(',').map((s) => s.trim()).filter(Boolean) : card.labels,
+    due_date: STARBOARD_CARD_LABELS_DUE_ENABLED ? due || null : card.due_date,
+    checklist: patch?.checklist ?? checklist,
+  });
+
+  const saveWork = async (body: ReturnType<typeof nextValues>, withLinks: boolean) => {
+    await api(`/cards/${card.id}`, json('PATCH', body));
+    // 저장 버튼으로 저장할 때 링크 칸에 붙여 넣은 주소도 함께 첨부한다(넣기 버튼 없음).
+    if (!withLinks) return;
+    const failed: string[] = [];
+    for (const url of parseLinks(linkText).urls) {
+      await addCardLink(api, card.id, url).catch(() => failed.push(url));
+    }
+    setLinkText(failed.join('\n'));
+    if (failed.length) throw new Error(`카드는 저장했지만 링크 ${failed.length}개를 붙이지 못했어요. 주소를 확인하고 다시 저장해 주세요.`);
+  };
+
+  /**
+   * 카드 저장(낙관적): 고친 내용을 카드와 칸반에 먼저 보여 주고 읽기 화면으로 돌아간 뒤 저장한다.
+   * 실패하면 서버 내용으로 돌아가고, 고치던 글을 그대로 둔 수정 화면을 다시 연다.
+   */
+  const save = (patch?: { checklist?: ChecklistItem[] }, after?: () => void) => {
+    const body = nextValues(patch);
+    if (!optimistic) return run(() => saveWork(body, !patch), after);
+    setError('');
+    after?.();
+    return optimistic(
+      (v) => ({ ...v, cards: v.cards.map((c) => (c.id === card.id ? { ...c, ...body, updated_at: new Date().toISOString() } : c)) }),
+      () => saveWork(body, !patch),
+    ).catch((e: Error) => {
+      setError(e.message || '저장하지 못했습니다.');
+      if (!patch) setEditing(true);
+    });
+  };
+
+  /** 카드 지우기(낙관적): 창을 닫고 칸반에서 바로 빼고 지운다. 실패하면 카드가 돌아오고 칸반에 알린다. */
+  const remove = () => {
+    if (!optimistic) return remove();
+    onClose();
+    optimistic(
+      (v) => ({ ...v, cards: v.cards.filter((c) => c.id !== card.id), comments: { ...(v.comments ?? {}), [card.id]: [] } }),
+      () => api(`/cards/${card.id}`, json('DELETE')),
+    ).catch((e: Error) => onError?.(e.message || '카드를 지우지 못했습니다.'));
+  };
 
   return (
     <div className="sb-overlay" onClick={onClose}>
@@ -135,7 +176,7 @@ export default function CardModal({ workspace, card, boardId, template, columns,
                 onClick={async () => {
                   const who = card.author_name ?? (card.is_mine ? '내' : '익명');
                   if (!(await confirm(`'${card.title}' 카드(${who})를 지울까요? 첨부도 함께 지워지고 되돌릴 수 없습니다.`, '삭제'))) return;
-                  run(() => api(`/cards/${card.id}`, json('DELETE')), onClose);
+                  remove();
                 }}
               >
                 <span aria-hidden="true">🗑️</span>
@@ -176,7 +217,7 @@ export default function CardModal({ workspace, card, boardId, template, columns,
             {error && <p className="sb-error">{error}</p>}
             <div className="sb-modal-actions">
               {confirmDelete ? (
-                <button type="button" className="sb-btn is-danger" onClick={() => run(() => api(`/cards/${card.id}`, json('DELETE')), onClose)}>
+                <button type="button" className="sb-btn is-danger" onClick={() => remove()}>
                   정말 삭제
                 </button>
               ) : (
@@ -282,6 +323,13 @@ export default function CardModal({ workspace, card, boardId, template, columns,
             </>
           )}
         </section>
+        )}
+
+        {/* 댓글 — 읽기 화면에서 모두 보인다(칸반에서는 최근 3개). 수정 화면에서는 숨긴다. */}
+        {!editing && (
+          <div className="sb-modal-section">
+            <CardComments cardId={card.id} full />
+          </div>
         )}
 
         {workspace ? (

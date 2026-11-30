@@ -6210,7 +6210,7 @@ html:has(.sb-settings) { scrollbar-gutter: stable; }
 }
 /* 작업장 머리 — 왼쪽 아이콘 칸(교사, 30px 아이콘 2열 × 2줄) | 구분선 | 오른쪽 글자 칸(경로 · 작업장 이름) */
 .sb-board-heading.has-tools { display: flex; align-items: center; gap: 14px; }
-.sb-board-title-tools { display: grid; flex: 0 0 auto; grid-template-columns: repeat(2, 30px); gap: 4px; padding-right: 14px; border-right: 1px solid var(--border); }
+.sb-board-title-tools { display: grid; flex: 0 0 auto; grid-template-columns: repeat(3, 30px); gap: 4px; padding-right: 14px; border-right: 1px solid var(--border); }
 .sb-board-title-tools button.sb-round-btn { width: 30px; min-height: 30px; height: 30px; font-size: 14px; }
 .sb-board-heading-text { min-width: 0; }
 .sb-board-heading-text h1 { margin: 0; }
@@ -6445,3 +6445,63 @@ button.growth-board-nav { width: 36px; min-height: 36px; padding: 0; font-size: 
 .growth-board-block li small { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
 .growth-board-block p { margin: 0 0 6px; color: #46405d; font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
 .growth-board-block p small { display: block; color: var(--muted); font-size: 11px; font-weight: 700; }
+
+/* ── 별빛보드 · 카드 댓글 (components/starboard/CardComments.tsx) ── */
+/* 패들렛 댓글 모양: 오른쪽 위 💬 개수 → 목록(아바타·이름·몇 분 전·본문·⋮) → 맨 아래 "＋ 댓글 추가" */
+.sb-comments { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-soft); }
+.sb-comments.is-full { margin-top: 0; padding-top: 0; border-top: 0; }
+.sb-comments-head { display: flex; justify-content: flex-end; }
+.sb-comments-count { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
+button.sb-comments-more {
+  width: auto;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+}
+button.sb-comments-more:hover:not(:disabled) { opacity: .85; transform: none; box-shadow: none; }
+.sb-comment-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sb-comment { display: flex; align-items: flex-start; gap: 8px; }
+.sb-comment-main { flex: 1; min-width: 0; }
+.sb-comment-who { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.sb-comment-who b { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.sb-comment-body { margin: 2px 0 0; color: var(--text); font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+button.sb-comment-menu-btn { width: 28px; min-width: 28px; min-height: 28px; padding: 0; border-radius: 999px; background: transparent; color: var(--muted); box-shadow: none; font-size: 16px; }
+button.sb-comment-menu-btn:hover:not(:disabled) { background: var(--primary-soft); transform: none; box-shadow: none; }
+.sb-comment-menu { top: 30px; width: 140px; }
+button.sb-comment-add {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+button.sb-comment-add:hover:not(:disabled) { background: var(--bg); transform: none; box-shadow: none; }
+.sb-comment-add-icon { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 800; }
+.sb-comment-form { display: flex; flex-direction: column; gap: 6px; }
+.sb-comment-form textarea { min-height: 64px; font-size: 13px; }
+.sb-comment-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.sb-comment-form-actions .sb-meta { margin-right: auto; }
+.sb-comment-notice { align-items: center; gap: 12px; text-align: center; }
+.sb-comment-notice p { margin: 0; }
+.sb-comment-notice-icon { font-size: 40px; line-height: 1; }
+
+/* ── 별빛보드 · 저장 중 표시 (낙관적 업데이트) ── */
+/* 화면에 먼저 보이고 아직 저장 중인 카드·댓글은 흐리게. 저장되면 서버 화면으로 바뀐다. */
+.sb-card.is-pending { opacity: .65; }
+.sb-card.is-pending button.sb-card-open:disabled { opacity: 1; cursor: default; }
+.sb-card-saving { margin: 8px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.sb-comment.is-pending { opacity: .55; }
