@@ -35,6 +35,7 @@ import { ACCEPT_FILES, checkFile, parseLinks } from '@/lib/starboard/upload';
 import LinkDraftInput from './attachments/LinkDraftInput';
 import { STARBOARD_CARD_LABELS_DUE_ENABLED, STARBOARD_CHECKLIST_ENABLED } from '@/lib/features';
 import CardModal from './CardModal';
+import { VideoPlayContext, type VideoPlay } from './attachments/video-play';
 import CardComments, { CommentsProvider } from './CardComments';
 import { CardContentInputs, CardContentView } from './CardContent';
 import { PeerReviewModal, ReviewSummaryModal, RubricModal, memberName } from './ReviewModals';
@@ -217,6 +218,25 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
   };
 
   const openCard = cards.find((c) => c.id === openId) ?? null;
+  // 유튜브 링크는 카드 창을 넓혀 그 안에서 재생한다(attachments/video-play.ts). 카드 창을 닫으면 멈춘다.
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const videoPlay = useMemo<VideoPlay>(
+    () => ({
+      playingId,
+      play: (attachmentId) => {
+        const owner = cards.find((c) => c.attachments.some((a) => a.id === attachmentId));
+        if (!owner) return;
+        setOpenId(owner.id);
+        setPlayingId(attachmentId);
+      },
+      stop: () => setPlayingId(null),
+    }),
+    [playingId, cards],
+  );
+  const closeCard = () => {
+    setOpenId(null);
+    setPlayingId(null);
+  };
   // 낙관적 변경을 겹치기 전 서버 값 — 카드 창이 활동 기록을 언제 다시 받을지 정한다(CardModal serverVersion).
   const serverOpenCard = openId ? serverView.cards.find((c) => c.id === openId) : undefined;
   const openCardServerVersion = serverOpenCard ? `${serverOpenCard.updated_at}|${serverOpenCard.column_id}` : undefined;
@@ -257,93 +277,95 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
 
   return (
     <CommentsProvider value={commentsEnv}>
-      {heading && (
-        <header className="sb-board-head sb-space-header">
-          {heading}
-          <div className="sb-board-actions">
-            {actions}
-            {myReviewId && (
-              <button type="button" className="sb-btn-dark" onClick={() => setReview({ mode: 'summary', id: myReviewId, name: '나' })}>내 평가</button>
+      <VideoPlayContext.Provider value={videoPlay}>
+        {heading && (
+          <header className="sb-board-head sb-space-header">
+            {heading}
+            <div className="sb-board-actions">
+              {actions}
+              {myReviewId && (
+                <button type="button" className="sb-btn-dark" onClick={() => setReview({ mode: 'summary', id: myReviewId, name: '나' })}>내 평가</button>
+              )}
+            </div>
+          </header>
+        )}
+        {status}
+        {error && (
+          <p role="alert" className="notice error sb-kanban-error">
+            {error}
+          </p>
+        )}
+        {columns.length === 0 &&
+          (isTeacher && !readOnly ? (
+            <EmptyBoard boardId={view.board.id} memberSplit={view.board.kind === 'shared'} onChanged={onChanged} />
+          ) : (
+            <div className="card sb-empty-board" data-testid="empty-board">
+              <p className="sb-empty-title">아직 빈 보드예요</p>
+              <p className="hint">선생님이 카드 섹션을 준비하고 있어요.</p>
+            </div>
+          ))}
+        <DndContext id={`kanban-${view.board.id}`} sensors={sensors} collisionDetection={closestCorners} onDragEnd={onDragEnd}>
+          <div className={`sb-kanban${isTeacher ? '' : ' is-student'}${appearance ? ' sb-kanban-workspace' : ''}`} data-testid="kanban">
+            {columns.map((col) => (
+              <Column
+                key={col.id}
+                col={col}
+                cards={byColumn.get(col.id) ?? []}
+                workspace={appearance === 'workspace'}
+                onWrite={canWrite ? () => setComposeId(col.id) : undefined}
+                thumbnailUrls={thumbnailUrls}
+                template={template}
+                readOnly={!!readOnly}
+                reviewAction={reviewAction(col)}
+                hasCriteria={hasCriteria}
+                onCardReview={openCardReview}
+                isMine={!!col.member_id && col.member_id === view.board.viewer_id}
+                onReview={(mode) => setReview({ mode, id: col.member_id!, name: memberName(col.name) })}
+                onOpen={setOpenId}
+              />
+            ))}
+            {isTeacher && !readOnly && columns.length > 0 && (
+              <SectionAdder boardId={view.board.id} count={columns.length} memberSplit={view.board.kind === 'shared'} onChanged={onChanged} />
             )}
           </div>
-        </header>
-      )}
-      {status}
-      {error && (
-        <p role="alert" className="notice error sb-kanban-error">
-          {error}
-        </p>
-      )}
-      {columns.length === 0 &&
-        (isTeacher && !readOnly ? (
-          <EmptyBoard boardId={view.board.id} memberSplit={view.board.kind === 'shared'} onChanged={onChanged} />
-        ) : (
-          <div className="card sb-empty-board" data-testid="empty-board">
-            <p className="sb-empty-title">아직 빈 보드예요</p>
-            <p className="hint">선생님이 카드 섹션을 준비하고 있어요.</p>
-          </div>
-        ))}
-      <DndContext id={`kanban-${view.board.id}`} sensors={sensors} collisionDetection={closestCorners} onDragEnd={onDragEnd}>
-        <div className={`sb-kanban${isTeacher ? '' : ' is-student'}${appearance ? ' sb-kanban-workspace' : ''}`} data-testid="kanban">
-          {columns.map((col) => (
-            <Column
-              key={col.id}
-              col={col}
-              cards={byColumn.get(col.id) ?? []}
-              workspace={appearance === 'workspace'}
-              onWrite={canWrite ? () => setComposeId(col.id) : undefined}
-              thumbnailUrls={thumbnailUrls}
-              template={template}
-              readOnly={!!readOnly}
-              reviewAction={reviewAction(col)}
-              hasCriteria={hasCriteria}
-              onCardReview={openCardReview}
-              isMine={!!col.member_id && col.member_id === view.board.viewer_id}
-              onReview={(mode) => setReview({ mode, id: col.member_id!, name: memberName(col.name) })}
-              onOpen={setOpenId}
-            />
-          ))}
-          {isTeacher && !readOnly && columns.length > 0 && (
-            <SectionAdder boardId={view.board.id} count={columns.length} memberSplit={view.board.kind === 'shared'} onChanged={onChanged} />
-          )}
-        </div>
-      </DndContext>
-      {composeColumn && (
-        <AddCard
-          key={composeColumn.id}
-          columnId={composeColumn.id}
-          columnName={composeColumn.name}
-          template={template}
-          initial={retry?.columnId === composeColumn.id ? retry.draft : undefined}
-          initialError={retry?.columnId === composeColumn.id ? retry.error : undefined}
-          onSubmit={(draft) => submitCard(composeColumn, draft)}
-          onClose={() => {
-            setComposeId(null);
-            setRetry(null);
-          }}
-        />
-      )}
-      {showRubric && <RubricModal criteria={view.criteria} onClose={() => setShowRubric(false)} />}
-      {review?.mode === 'peer' && (
-        <PeerReviewModal boardId={view.board.evaluation_board_id} target={{ id: review.id, name: review.name }} criteria={view.criteria} onClose={() => setReview(null)} />
-      )}
-      {review?.mode === 'summary' && (
-        <ReviewSummaryModal boardId={view.board.evaluation_board_id} student={{ id: review.id, name: review.name }} criteria={view.criteria} onClose={() => setReview(null)} />
-      )}
-      {openCard && (
-        <CardModal
-          workspace={appearance === 'workspace'}
-          card={readOnly ? { ...openCard, can_edit: false } : openCard}
-          serverVersion={openCardServerVersion}
-          boardId={view.board.id}
-          template={template}
-          columns={columns}
-          onClose={() => setOpenId(null)}
-          onChanged={onChanged}
-          optimistic={readOnly ? undefined : applyOptimistic}
-          onError={setError}
-        />
-      )}
+        </DndContext>
+        {composeColumn && (
+          <AddCard
+            key={composeColumn.id}
+            columnId={composeColumn.id}
+            columnName={composeColumn.name}
+            template={template}
+            initial={retry?.columnId === composeColumn.id ? retry.draft : undefined}
+            initialError={retry?.columnId === composeColumn.id ? retry.error : undefined}
+            onSubmit={(draft) => submitCard(composeColumn, draft)}
+            onClose={() => {
+              setComposeId(null);
+              setRetry(null);
+            }}
+          />
+        )}
+        {showRubric && <RubricModal criteria={view.criteria} onClose={() => setShowRubric(false)} />}
+        {review?.mode === 'peer' && (
+          <PeerReviewModal boardId={view.board.evaluation_board_id} target={{ id: review.id, name: review.name }} criteria={view.criteria} onClose={() => setReview(null)} />
+        )}
+        {review?.mode === 'summary' && (
+          <ReviewSummaryModal boardId={view.board.evaluation_board_id} student={{ id: review.id, name: review.name }} criteria={view.criteria} onClose={() => setReview(null)} />
+        )}
+        {openCard && (
+          <CardModal
+            workspace={appearance === 'workspace'}
+            card={readOnly ? { ...openCard, can_edit: false } : openCard}
+            serverVersion={openCardServerVersion}
+            boardId={view.board.id}
+            template={template}
+            columns={columns}
+            onClose={closeCard}
+            onChanged={onChanged}
+            optimistic={readOnly ? undefined : applyOptimistic}
+            onError={setError}
+          />
+        )}
+      </VideoPlayContext.Provider>
     </CommentsProvider>
   );
 }

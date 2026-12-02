@@ -10,6 +10,8 @@
  * 아래에 첨부(목록 — 읽기 화면에서는 첨부가 있을 때만), 댓글(읽기 화면), 활동 기록을 보여 줍니다.
  * 수정 화면의 링크 칸은 넣기 버튼이 없습니다 — 주소를 붙여 넣고 저장하면 함께 첨부되고, 붙여 넣는 동안 미리보기가 보입니다.
  * 체크리스트는 lib/features.ts STARBOARD_CHECKLIST_ENABLED로 화면에서 내렸습니다(저장된 항목은 그대로 유지).
+ * 유튜브 링크를 재생하는 동안은 창을 넓히고(.is-video) 머리 바로 아래에 플레이어를 붙여 둡니다(attachments/video-play.ts).
+ * 플레이어는 창 위쪽에 고정되고 그 아래로 내용·첨부·댓글을 스크롤해 보면서 영상을 계속 봅니다.
  */
 import { useEffect, useState } from 'react';
 import type { Activity, CardView, ChecklistItem, ColumnView } from '@/lib/starboard/types';
@@ -18,6 +20,9 @@ import { formatKST } from '@/lib/starboard/datetime';
 import type { CardField, CardFieldValues } from '@/lib/starboard/card-fields';
 import { json, useSb } from './context';
 import { AttachmentDetail } from './attachments/AttachmentList';
+import { useVideoPlay } from './attachments/video-play';
+import YoutubePlayer from './attachments/YoutubePlayer';
+import { parseYoutube } from '@/lib/starboard/youtube';
 import AttachmentUploader from './attachments/AttachmentUploader';
 import LinkDraftInput from './attachments/LinkDraftInput';
 import { addCardLink } from './attachments/upload-client';
@@ -66,6 +71,9 @@ export default function CardModal({ workspace, card, serverVersion, boardId, tem
   const editable = card.can_edit;
   const [editing, setEditing] = useState(false);
   const col = columns.find((c) => c.id === card.column_id);
+  const videoPlay = useVideoPlay();
+  const playingLink = videoPlay?.playingId ? card.attachments.find((a) => a.id === videoPlay.playingId && a.type === 'link') : undefined;
+  const playingVideo = playingLink ? parseYoutube(playingLink.url) : null;
 
   const activityVersion = serverVersion ?? `${card.updated_at}|${card.column_id}`;
   useEffect(() => {
@@ -160,7 +168,7 @@ export default function CardModal({ workspace, card, serverVersion, boardId, tem
 
   return (
     <div className="sb-overlay" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="카드 상세" className={`sb-modal${editing ? '' : ' is-reading'}${workspace ? ' sb-workspace-card-dialog' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="카드 상세" className={`sb-modal${editing ? '' : ' is-reading'}${playingVideo ? ' is-video' : ''}${workspace ? ' sb-workspace-card-dialog' : ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="sb-modal-head">
           <span className="sb-column-badge" style={{ background: col ? columnTint(col.color) : undefined }}>
             {col?.name}
@@ -194,6 +202,15 @@ export default function CardModal({ workspace, card, serverVersion, boardId, tem
             </button>
           </div>
         </div>
+        {playingLink && playingVideo && videoPlay && (
+          <YoutubePlayer
+            key={playingLink.id}
+            video={playingVideo}
+            title={(playingLink.preview?.ok && playingLink.preview.title) || '유튜브 영상'}
+            url={playingLink.url ?? ''}
+            onStop={videoPlay.stop}
+          />
+        )}
 
         {editable && editing ? (
           <form

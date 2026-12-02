@@ -5718,6 +5718,8 @@ button.sb-card-open:hover:not(:disabled) { opacity: 1; transform: none; box-shad
 /* 카드 읽기 화면 — 넓게 펼쳐 내용·첨부를 크게 본다 */
 .sb-modal.is-reading { max-width: 880px; }
 .sb-modal.is-reading .sb-modal-title { font-size: 24px; }
+/* 유튜브 재생 중인 카드 창 — 영상을 크게 보도록 조금 더 넓힌다 */
+.sb-modal.is-video { max-width: 1040px; }
 .sb-modal-head-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .sb-modal-head-actions button.sb-icon-btn.sb-close { margin-left: 0; }
 .sb-modal-head-actions button.sb-icon-btn.is-danger:hover:not(:disabled) { background: #fef2f2; }
@@ -5738,14 +5740,16 @@ button.sb-card-open:hover:not(:disabled) { opacity: 1; transform: none; box-shad
 .sb-zoom { position: fixed; inset: 0; z-index: 9500; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 12, 69, .85); }
 .sb-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; }
 
-/* ── 유튜브 바로 보기 창 ── .sb-zoom 바탕 위 16:9 플레이어(YoutubeViewer). 닫기는 .sb-fullscreen-close를 쓴다 */
-.sb-video-viewer-body { display: flex; flex-direction: column; width: min(960px, 100%, calc((100vh - 140px) * 16 / 9)); gap: 10px; }
-.sb-video-frame { overflow: hidden; width: 100%; border-radius: var(--radius-sm); background: #000; box-shadow: var(--shadow-lg); aspect-ratio: 16 / 9; }
+/* ── 유튜브 카드 창 재생 ── 재생하는 동안 카드 창을 넓히고(.sb-modal.is-video) 머리 아래에 16:9 플레이어(YoutubePlayer)를 붙인다.
+   플레이어는 창 위쪽에 고정되고 아래 내용이 그 밑으로 스크롤된다. 높이는 화면의 절반 남짓으로 묶어 내용 칸을 남긴다 */
+.sb-video-player { position: sticky; top: -24px; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin: 0 -24px; padding: 8px 24px 12px; border-bottom: 1px solid var(--border-soft); background: inherit; }
+.sb-video-frame { overflow: hidden; width: min(100%, calc((100vh - 400px) * 16 / 9)); margin: 0 auto; border-radius: var(--radius-sm); background: #000; box-shadow: var(--shadow-md); aspect-ratio: 16 / 9; }
 .sb-video-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
-.sb-video-viewer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #fff; font-size: 14px; }
-.sb-video-viewer-title { overflow: hidden; min-width: 0; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.sb-video-viewer-link { flex-shrink: 0; color: #ffe47b; font-weight: 700; text-decoration: none; }
-.sb-video-viewer-link:hover { text-decoration: underline; }
+.sb-video-player-foot { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.sb-video-player-title { overflow: hidden; flex: 1; min-width: 0; color: var(--text); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.sb-video-player-link { flex-shrink: 0; color: var(--primary); font-weight: 700; text-decoration: none; }
+.sb-video-player-link:hover { text-decoration: underline; }
+.sb-video-player-foot button.sb-text-btn { margin-left: 0; }
 /* 링크 카드의 영상 대표 이미지 — 영상 첨부 썸네일과 같은 ▶ 표시 */
 .sb-link-card .sb-thumb-wrap { flex-shrink: 0; }
 
@@ -5971,6 +5975,7 @@ button.sb-fullscreen-close { position: fixed; top: 16px; right: 16px; z-index: 1
   .sb-level-row { grid-template-columns: minmax(0, 1fr) 5rem auto; }
   .sb-level-row .sb-level-desc { grid-column: 1 / -1; grid-row: 2; }
   .sb-modal { padding: 18px; border-radius: 16px; }
+  .sb-modal > .sb-video-player { top: -18px; margin: 0 -18px; padding: 8px 18px 12px; }
   .sb-overlay { padding: 0; align-items: stretch; }
   .sb-overlay .sb-modal { max-height: none; border-radius: 0; }
 }
