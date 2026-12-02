@@ -199,6 +199,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 80px; }
 | 사이드바 | 40 | `.dashboard-sidebar` |
 | 별빛보드 학생별 현황 전체 화면 창 | 8000 | `.sb-fullscreen` (그 안에서 여는 카드 창보다 아래) |
 | 별빛보드 카드·평가 창 | 9000 | `.sb-overlay` |
+| 별빛보드 이미지 크게 보기·유튜브 바로 보기 | 9500 | `.sb-zoom` (카드 창 위) |
 | AI 확인 모달 | 10000 | `.ai-confirm-backdrop` |
 | 로그인 알림장 | 2147483647 | `.login-notice-backdrop` (최상단 고정) |
 
@@ -421,6 +422,7 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 - **저장 중 표시(낙관적 업데이트)** — 카드 올리기·고치기·지우기, 댓글 쓰기·지우기는 화면에 먼저 반영하고 뒤에서 저장한다(2026-11-30 사용자 요청: "항상 낙관적 업데이트"). 아직 저장 중인 카드는 `.sb-card.is-pending`(흐리게 + "올리는 중…", 열기·끌기 막음), 댓글은 `.sb-comment.is-pending`(흐리게 + 학생은 "확인하는 중…"). 실패하면 서버 화면으로 돌아가고, 카드 쓰기 창·댓글 칸은 적은 내용을 되살려 다시 연다. 구현은 `Kanban`의 `applyOptimistic`(저장 중 변경을 서버 화면 위에 겹쳐 그리고, 저장 뒤 서버 화면을 받은 다음에 걷어 낸다)
 - **교사 아이콘 칸** — `.sb-board-title-tools`는 30px 원형 버튼을 3열로 놓는다(⚙️ · 👁️ · ✏️ · 💬 · ⭐, 최대 2줄). 켜고 끄는 아이콘은 `.is-on` / `.is-off`
 - **학생별 현황 전체 화면 창** — `.sb-fullscreen`(`components/starboard/StudentStatusOverlay.tsx`). 교사가 작업장 머리의 "📊 학생별 현황"을 누르면 칸반을 바꾸지 않고 화면 전체를 덮어 띄운다. 창 안에서 현황 표 → 학생 평가 → 이전·다음 학생을 오가고, × · Esc · "← 작업장"으로 닫으면 보던 칸반이 그대로 남는다. 바탕은 `--bg` + 별점 하나, 닫기는 오른쪽 위 고정 원형 버튼. 열려 있는 동안 뒤 페이지 스크롤을 막는다(2026-11-26 사용자 요청: 화면이 통째로 바뀌지 않게)
+- **유튜브 바로 보기 창** — `.sb-zoom.sb-video-viewer`(`components/starboard/attachments/YoutubeViewer.tsx`, 2026-12-02 사용자 요청·승인). 링크 첨부가 유튜브 영상이면 새 탭 대신 이미지 크게 보기와 같은 `.sb-zoom` 바탕(z-index 9500, 카드 창 위) 위에 16:9 플레이어(`.sb-video-frame`, 최대 960px · 화면 높이에 맞춰 줄어듦)를 띄운다. 닫기는 학생별 현황 창과 같은 오른쪽 위 원형 버튼(`.sb-fullscreen-close`) · Esc · 바깥 클릭이고, 플레이어 아래에 제목(흰색)과 금색 "유튜브에서 보기 ↗"(`#ffe47b`)를 둔다. 플레이어는 누를 때만 붙이고 닫으면 뗀다(크롬북 부하). 링크 카드 대표 이미지에는 영상 첨부와 같은 ▶ 표시(`.sb-thumb-wrap.is-video`)를 얹고, 미리보기가 없는 유튜브 링크는 유튜브 공개 썸네일로 카드를 만든다. 주소 해석은 `lib/starboard/youtube.ts`
 - **모달·서랍** — `.sb-overlay`(z-index 9000, 인디고 반투명) 위 `.sb-modal`(20px 라운드) / `.sb-drawer`(오른쪽 580px). 640px 이하에서는 꽉 찬 화면
 - `prefers-reduced-motion`에서 트리·섹션·별의 전환과 별 확대를 끈다
 - **평가 기준** — 배움성찰 평가요소와 같은 3단계(노력요함·보통·잘함) 고정. 기준 폼의 단계 입력은 배움성찰 폼의 `.learning-criterion-levels` + `.learning-criterion-level`(등급색 `--grade-color`/`--grade-soft`)을 그대로 쓰고, 입력 순서도 잘함 → 보통 → 노력요함으로 맞춘다
