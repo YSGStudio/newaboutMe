@@ -32,6 +32,12 @@ const ACTION_LABEL: Record<Activity['action'], string> = { create: '만듦', upd
 type Props = {
   workspace?: boolean;
   card: CardView;
+  /**
+   * 서버가 마지막으로 알려 준 이 카드의 수정 시각·칸(Kanban이 낙관적 변경을 겹치기 전 값으로 넘긴다).
+   * 활동 기록은 이 값이 바뀔 때만 다시 받는다 — 저장을 누르는 순간 화면에만 바뀐 시각으로 받으면
+   * 아직 저장 전이라 옛 기록을 받고, 저장이 끝나 한 번 더 받게 된다(2026-12-02).
+   */
+  serverVersion?: string;
   boardId: string;
   template: CardField[];
   columns: ColumnView[];
@@ -43,7 +49,7 @@ type Props = {
   onError?: (message: string) => void;
 };
 
-export default function CardModal({ workspace, card, boardId, template, columns, onClose, onChanged, optimistic, onError }: Props) {
+export default function CardModal({ workspace, card, serverVersion, boardId, template, columns, onClose, onChanged, optimistic, onError }: Props) {
   const { api, isTeacher, confirm } = useSb();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -61,11 +67,12 @@ export default function CardModal({ workspace, card, boardId, template, columns,
   const [editing, setEditing] = useState(false);
   const col = columns.find((c) => c.id === card.column_id);
 
+  const activityVersion = serverVersion ?? `${card.updated_at}|${card.column_id}`;
   useEffect(() => {
     api<{ activities: Activity[] }>(`/cards/${card.id}/activities`)
       .then((r) => setActivities(r.activities ?? []))
       .catch(() => setActivities([]));
-  }, [api, card.id, card.updated_at, card.column_id]);
+  }, [api, card.id, activityVersion]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

@@ -23,12 +23,16 @@ import { buildClassDashboard } from '@/lib/class-dashboard-data';
  */
 export async function GET(req: Request) {
   // requireTeacher()를 쓰지 않고 직접 편다.
-  // 그 헬퍼는 getUser() 뒤에 teacher_profiles를 순차로 읽는데,
+  // 그 헬퍼는 인증 뒤에 teacher_profiles를 순차로 읽는데,
   // teacher_profiles.id는 곧 auth 사용자 id라 프로필·학급·사용량을 한 배치로 던질 수 있다.
   // 왕복 한 번을 아끼려는 것이고, 확인하는 내용은 헬퍼와 같다.
+  // 인증도 헬퍼와 같이 getClaims()로 이 서버 안에서 JWT를 검증한다 — getUser()의 Auth 서버 왕복을 없앤다.
+  // (만료 전 토큰은 다른 곳에서 로그아웃해도 통과하는 대가와 그 이유는 lib/auth.ts requireTeacher 주석 참고.)
   const supabase = await createSupabaseServer();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = typeof claimsData?.claims?.sub === 'string' ? claimsData.claims.sub : null;
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const user = { id: userId };
 
   const requestedClassId = new URL(req.url).searchParams.get('classId');
 

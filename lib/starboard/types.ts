@@ -143,6 +143,11 @@ export type BoardView = {
   criteria: Criterion[];
   /** 카드 id → 댓글 목록(작업장 화면 라우트가 붙인다) */
   comments?: Record<string, CommentView[]>;
+  /**
+   * 이 화면을 읽기 직전 작업장의 마지막 내용 변경 시각(sb_board_events.content_at, 작업장 화면 라우트가 붙인다).
+   * 폴링 신호가 이 시각보다 새롭지 않으면 이미 반영된 변경이라 다시 받지 않는다(BoardScreen).
+   */
+  content_at?: string | null;
   my_evaluation: {
     levels: Record<string, number>;
     feedback: string;

@@ -6,7 +6,10 @@
  * 프로젝트를 열면(home) 소개·최신 카드·멤버 화면 대신 첫 작업장의 카드 화면으로 바로 갑니다(교사·학생 모두).
  *
  * 실시간 반영: 원본은 Supabase Realtime(board_events)을 구독했다. 별빛로그 학생은 Auth 사용자가 아니라
- * 같은 방식을 쓸 수 없어, 3초마다 변경 시각(versions)만 가볍게 읽고 바뀐 것만 다시 부른다.
+ * 같은 방식을 쓸 수 없어, 10초마다 변경 시각(versions)만 가볍게 읽고 바뀐 것만 다시 부른다.
+ * (2026-12-02 3초→10초: 내용이 바뀌면 보고 있는 학생 전원이 보드 화면을 다시 불러, 수업 중 운영 DB(Micro)의
+ *  CPU가 바닥나 로그인·대시보드까지 느려졌다. 내가 고친 카드는 낙관적 업데이트로 바로 보이므로
+ *  남의 변경이 몇 초 늦게 오는 것만 달라진다. POLL_INTERVAL_MS를 줄이면 되돌릴 수 있다.)
  *   - structure 변경(작업장·권한) → 트리·카드 수를 다시 부르고 열린 화면도 새로 고친다
  *   - 작업장 content 변경 → 카드 수를 다시 세고, 그 작업장을 보고 있으면 화면을 새로 고친다
  * 탭이 뒤에 있으면 usePoll이 멈춘다.
@@ -26,6 +29,17 @@ import ProjectSidebar from './ProjectSidebar';
 import BoardScreen from './BoardScreen';
 import WorkspaceSettings from './WorkspaceSettings';
 
+/** 변경 확인 주기. 위 머리 주석 참고. */
+const POLL_INTERVAL_MS = 10_000;
+
+/**
+ * 카드 수 요청이 실패하면 이만큼 쉬었다가 다시 센다(2026-12-02).
+ * 예전에는 실패하면 받을 목록이 비워지지 않아 폴링마다 같은 요청을 되풀이했다. 운영 DB에 함수가 빠졌던 날
+ * 학생 전원이 3초마다 실패 요청을 보내 Supabase 연결 통로가 막히고 로그인까지 수 분씩 멈췄다.
+ * 사이드바 카드 수만 늦게 맞춰질 뿐 화면 갱신(신호)은 그대로 돈다.
+ */
+const COUNTS_RETRY_MS = 60_000;
+
 type RoomScreen = Exclude<Screen, { name: 'projects' } | { name: 'criteria' }>;
 type Tree = { project: Project; isTeacher: boolean; nodes: TreeNode[] };
 type Ev = { board_id: string; content_at: string; structure_at: string };
@@ -35,6 +49,8 @@ export type RoomSignals = {
   structure: number;
   /** 작업장별 내용 변경 횟수 */
   content: Record<string, number>;
+  /** 작업장별 마지막 내용 변경 시각(sb_board_events.content_at). BoardScreen이 이미 받은 변경인지 가린다. */
+  contentAt: Record<string, string>;
 };
 
 export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
@@ -43,8 +59,10 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
   const [tree, setTree] = useState<Tree | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [error, setError] = useState('');
-  const [signals, setSignals] = useState<RoomSignals>({ structure: 0, content: {} });
+  const [signals, setSignals] = useState<RoomSignals>({ structure: 0, content: {}, contentAt: {} });
   const pendingCounts = useRef(new Set<string>());
+  /** 카드 수 요청이 실패한 뒤 다시 시도해도 되는 시각(ms). 실패한 요청을 매 폴링마다 되풀이하지 않게 한다. */
+  const countsRetryAt = useRef(0);
   const last = useRef<Map<string, Ev> | null>(null);
   /** 작업장 id → 마지막으로 받은 화면. 위 주석 "작업장 화면 기억" 참고. */
   const viewCache = useRef(new Map<string, BoardView>());
@@ -74,7 +92,9 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
         if (before && before.content_at !== event.content_at) changed.push(id);
       }
     }
-    if (!structure && prev && !changed.length && !pendingCounts.current.size) return;
+    // 받을 카드 수가 남아 있어도, 방금 실패했다면 재시도 시각 전에는 쉰다(아래 COUNTS_RETRY_MS 주석).
+    const countsDue = pendingCounts.current.size > 0 && Date.now() >= countsRetryAt.current;
+    if (!structure && prev && !changed.length && !countsDue) return;
     const currentTree = structure ? await loadTree() : tree;
     if (!currentTree) return;
     last.current = next;
@@ -82,8 +102,12 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
       if (structure) viewCache.current.clear();
       setSignals(s => {
         const content = { ...s.content };
-        for (const id of changed) content[id] = (content[id] ?? 0) + 1;
-        return { structure: s.structure + Number(structure), content };
+        const contentAt = { ...s.contentAt };
+        for (const id of changed) {
+          content[id] = (content[id] ?? 0) + 1;
+          contentAt[id] = next.get(id)!.content_at;
+        }
+        return { structure: s.structure + Number(structure), content, contentAt };
       });
     }
 
@@ -96,15 +120,23 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
       if (node.accessible && (!prev || structure || changedIds.has(node.id))) pendingCounts.current.add(node.id);
     }
     const boardIds = Array.from(pendingCounts.current);
-    if (!boardIds.length) return;
-    const result = await api<{ counts: Record<string, number> }>(
-      `/projects/${projectId}/counts`, json('POST', { boardIds }),
-    );
+    if (!boardIds.length || Date.now() < countsRetryAt.current) return;
+    let result: { counts: Record<string, number> };
+    try {
+      result = await api<{ counts: Record<string, number> }>(
+        `/projects/${projectId}/counts`, json('POST', { boardIds }),
+      );
+    } catch (e) {
+      // 받을 목록은 남겨 두고(나중에 다시 센다) 재시도만 미룬다.
+      countsRetryAt.current = Date.now() + COUNTS_RETRY_MS;
+      throw e;
+    }
+    countsRetryAt.current = 0;
     setCounts(old => ({ ...old, ...result.counts }));
     pendingCounts.current.clear();
   }, [api, projectId, loadTree, tree]);
 
-  usePoll(poll, { enabled: Boolean(tree), intervalMs: 3000, immediate: true });
+  usePoll(poll, { enabled: Boolean(tree), intervalMs: POLL_INTERVAL_MS, immediate: true });
 
   // 프로젝트 첫 화면(home)은 첫 작업장의 카드 화면으로 바로 넘긴다. 볼 수 있는 작업장이 없을 때만 빈 안내를 그린다.
   const firstId = tree && screen.name === 'home' ? (firstAccessible(tree.nodes)?.id ?? null) : null;

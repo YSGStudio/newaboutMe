@@ -63,7 +63,7 @@ type Props = {
 export default function Kanban({ view: serverView, onChanged, readOnly, heading, actions, status, appearance }: Props) {
   const { api, isTeacher } = useSb();
   // 저장 중인 변경(카드 올리기·고치기·지우기, 댓글 쓰기·지우기)을 서버 화면 위에 겹친다.
-  // 3초 폴링으로 서버 화면이 새로 와도 저장이 끝날 때까지 계속 겹쳐 보여 준다.
+  // 폴링으로 서버 화면이 새로 와도 저장이 끝날 때까지 계속 겹쳐 보여 준다.
   const [ops, setOps] = useState<{ id: number; apply: (v: BoardView) => BoardView }[]>([]);
   const opSeq = useRef(0);
   const view = useMemo(() => ops.reduce((v, op) => op.apply(v), serverView), [ops, serverView]);
@@ -217,6 +217,9 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
   };
 
   const openCard = cards.find((c) => c.id === openId) ?? null;
+  // 낙관적 변경을 겹치기 전 서버 값 — 카드 창이 활동 기록을 언제 다시 받을지 정한다(CardModal serverVersion).
+  const serverOpenCard = openId ? serverView.cards.find((c) => c.id === openId) : undefined;
+  const openCardServerVersion = serverOpenCard ? `${serverOpenCard.updated_at}|${serverOpenCard.column_id}` : undefined;
   const canWrite = view.board.can_write && !readOnly;
   const template = view.board.card_fields ?? [];
   const myColumn = !isTeacher && viewerId ? columns.find((col) => col.member_id === viewerId) : undefined;
@@ -331,6 +334,7 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
         <CardModal
           workspace={appearance === 'workspace'}
           card={readOnly ? { ...openCard, can_edit: false } : openCard}
+          serverVersion={openCardServerVersion}
           boardId={view.board.id}
           template={template}
           columns={columns}

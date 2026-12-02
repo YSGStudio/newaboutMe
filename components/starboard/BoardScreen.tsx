@@ -35,9 +35,13 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
   /** 학생별 활동 전체 화면 창(교사, 공용 작업장) */
   const [statusOpen, setStatusOpen] = useState(false);
 
+  /** 지금 화면을 읽기 직전의 작업장 변경 시각. 아래 신호 effect가 이미 받은 변경인지 가린다. */
+  const seenAt = useRef<string | null>(null);
+
   const refetchView = useCallback(async () => {
     try {
       const r = await api<{ view: BoardView }>(`/boards/${boardId}?rubric=1`);
+      seenAt.current = r.view.content_at ?? null;
       setView(r.view);
       viewCache?.set(boardId, r.view);
       fromCache.current = false;
@@ -56,10 +60,19 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
     }
   }, [api, boardId, viewCache]);
 
+  // 처음 열 때와 구조가 바뀔 때는 늘 다시 받는다. 내용 변경 신호는 이미 받은 화면보다 새로울 때만 받는다.
+  // 내가 카드를 고치면 칸반이 저장 직후 화면을 한 번 받는데(onChanged), 다음 폴링이 같은 변경을 또 알려 와
+  // 같은 화면을 두 번 받던 것을 막는다(2026-12-02). 남이 고친 변경은 시각이 더 새로우므로 그대로 받는다.
   const mine = signals.content[boardId] ?? 0;
+  const signalAt = signals.contentAt[boardId];
+  const handledStructure = useRef<number | null>(null);
   useEffect(() => {
+    const structureChanged = handledStructure.current !== signals.structure;
+    handledStructure.current = signals.structure;
+    const alreadySeen = Boolean(signalAt && seenAt.current && Date.parse(signalAt) <= Date.parse(seenAt.current));
+    if (!structureChanged && alreadySeen) return;
     refetchView();
-  }, [refetchView, signals.structure, mine]);
+  }, [refetchView, signals.structure, mine, signalAt]);
 
   const b = view?.board;
   const path = useMemo(() => pathTo(tree, boardId), [tree, boardId]);
