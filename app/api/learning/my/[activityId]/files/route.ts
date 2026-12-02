@@ -4,9 +4,9 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   requireStudentActivity,
   getOrCreateSubmission,
-  lockedByFeedback,
+  lockedByArchive,
   recalcSubmissionStatus,
-  LOCKED_MESSAGE,
+  ARCHIVE_LOCKED_MESSAGE,
 } from '@/lib/learning-access';
 import { loadStudentLearningDetail } from '@/lib/learning-detail';
 import { checkLearningFile } from '@/lib/learning';
@@ -22,22 +22,22 @@ export async function POST(req: Request, { params }: Params) {
   const access = await requireStudentActivity(params.activityId);
   if ('error' in access) return access.error;
 
+  // 교사가 활동을 완료(보관)하면 결과물을 더 바꿀 수 없다. 피드백·등급이 달려도 완료 전까지는 열려 있다.
+  if (lockedByArchive(access.activity)) {
+    return NextResponse.json({ error: ARCHIVE_LOCKED_MESSAGE }, { status: 409 });
+  }
+
   const submission = await getOrCreateSubmission(access.activity.id, access.student.id);
   if (!submission) return NextResponse.json({ error: '제출물을 만들지 못했습니다.' }, { status: 500 });
 
-  // 잠금 확인·본문 읽기·현재 개수 세기는 서로 기다릴 이유가 없어 함께 돌린다.
-  const [locked, formData, { count }] = await Promise.all([
-    lockedByFeedback(submission),
+  // 본문 읽기와 현재 개수 세기는 서로 기다릴 이유가 없어 함께 돌린다.
+  const [formData, { count }] = await Promise.all([
     req.formData(),
     supabaseAdmin
       .from('learning_submission_files')
       .select('id', { count: 'exact', head: true })
       .eq('submission_id', submission.id),
   ]);
-
-  if (locked) {
-    return NextResponse.json({ error: LOCKED_MESSAGE }, { status: 409 });
-  }
 
   const file = formData.get('file') as File | null;
   if (!file) return NextResponse.json({ error: '파일이 없어요.' }, { status: 400 });

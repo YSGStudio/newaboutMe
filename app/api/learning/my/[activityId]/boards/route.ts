@@ -3,9 +3,9 @@ import { serverError } from '@/lib/api-error';
 import {
   requireStudentActivity,
   getOrCreateSubmission,
-  lockedByFeedback,
+  lockedByArchive,
   recalcSubmissionStatus,
-  LOCKED_MESSAGE,
+  ARCHIVE_LOCKED_MESSAGE,
 } from '@/lib/learning-access';
 import { loadStudentLearningDetail } from '@/lib/learning-detail';
 import { attachBoard, boardOptions, BoardEvidenceError, MAX_BOARDS_PER_SUBMISSION } from '@/lib/learning-boards';
@@ -30,13 +30,14 @@ export async function GET(_: Request, { params }: Params) {
 export async function POST(req: Request, { params }: Params) {
   const access = await requireStudentActivity(params.activityId);
   if ('error' in access) return access.error;
+  // 교사가 활동을 완료(보관)하면 결과물을 더 바꿀 수 없다.
+  if (lockedByArchive(access.activity)) return NextResponse.json({ error: ARCHIVE_LOCKED_MESSAGE }, { status: 409 });
   const body = await req.json().catch(() => ({}));
   const boardId = typeof body?.boardId === 'string' ? body.boardId : '';
   if (!boardId) return NextResponse.json({ error: '작업장을 골라 주세요.' }, { status: 400 });
 
   const submission = await getOrCreateSubmission(access.activity.id, access.student.id);
   if (!submission) return NextResponse.json({ error: '제출물을 만들지 못했습니다.' }, { status: 500 });
-  if (await lockedByFeedback(submission)) return NextResponse.json({ error: LOCKED_MESSAGE }, { status: 409 });
 
   try {
     await attachBoard({

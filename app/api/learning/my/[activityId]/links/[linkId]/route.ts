@@ -3,9 +3,11 @@ import { serverError } from '@/lib/api-error';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   requireStudentActivity,
-  lockedByFeedback,
+  lockedByArchive,
+  removesLastMaterialAfterFeedback,
   recalcSubmissionStatus,
-  LOCKED_MESSAGE,
+  ARCHIVE_LOCKED_MESSAGE,
+  LAST_MATERIAL_AFTER_FEEDBACK_MESSAGE,
   SUBMISSION_COLUMNS,
 } from '@/lib/learning-access';
 import { loadStudentLearningDetail } from '@/lib/learning-detail';
@@ -19,6 +21,11 @@ export async function DELETE(_: Request, { params }: Params) {
   const access = await requireStudentActivity(params.activityId);
   if ('error' in access) return access.error;
 
+  // 교사가 활동을 완료(보관)하면 결과물을 더 바꿀 수 없다. 피드백·등급이 달려도 완료 전까지는 열려 있다.
+  if (lockedByArchive(access.activity)) {
+    return NextResponse.json({ error: ARCHIVE_LOCKED_MESSAGE }, { status: 409 });
+  }
+
   const { data: submission } = await supabaseAdmin
     .from('learning_submissions')
     .select(SUBMISSION_COLUMNS)
@@ -28,10 +35,10 @@ export async function DELETE(_: Request, { params }: Params) {
 
   if (!submission) return NextResponse.json({ error: '제출물을 찾을 수 없어요.' }, { status: 404 });
 
-  // 잠금 확인과 대상 찾기는 서로 기다릴 이유가 없어 함께 읽는다.
+  // 마지막 결과물 확인과 대상 찾기는 서로 기다릴 이유가 없어 함께 읽는다.
   // submission_id로 좁혀서 조회 — 다른 학생 링크의 id를 넣어도 여기서 걸린다.
-  const [locked, { data: link }] = await Promise.all([
-    lockedByFeedback(submission),
+  const [lastAfterFeedback, { data: link }] = await Promise.all([
+    removesLastMaterialAfterFeedback(submission),
     supabaseAdmin
       .from('learning_submission_links')
       .select('id')
@@ -40,11 +47,10 @@ export async function DELETE(_: Request, { params }: Params) {
       .maybeSingle(),
   ]);
 
-  if (locked) {
-    return NextResponse.json({ error: LOCKED_MESSAGE }, { status: 409 });
-  }
-
   if (!link) return NextResponse.json({ error: '링크를 찾을 수 없어요.' }, { status: 404 });
+  if (lastAfterFeedback) {
+    return NextResponse.json({ error: LAST_MATERIAL_AFTER_FEEDBACK_MESSAGE }, { status: 400 });
+  }
 
   const { error } = await supabaseAdmin.from('learning_submission_links').delete().eq('id', link.id);
   if (error) return serverError(error);

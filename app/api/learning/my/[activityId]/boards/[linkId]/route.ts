@@ -3,9 +3,11 @@ import { serverError } from '@/lib/api-error';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   requireStudentActivity,
-  lockedByFeedback,
+  lockedByArchive,
+  removesLastMaterialAfterFeedback,
   recalcSubmissionStatus,
-  LOCKED_MESSAGE,
+  ARCHIVE_LOCKED_MESSAGE,
+  LAST_MATERIAL_AFTER_FEEDBACK_MESSAGE,
   SUBMISSION_COLUMNS,
   type LearningSubmissionRow,
 } from '@/lib/learning-access';
@@ -52,7 +54,11 @@ export async function GET(_: Request, { params }: Params) {
 export async function DELETE(_: Request, { params }: Params) {
   const c = await ownLink(params.activityId, params.linkId);
   if (!c.ok) return c.error;
-  if (await lockedByFeedback(c.submission)) return NextResponse.json({ error: LOCKED_MESSAGE }, { status: 409 });
+  // 교사가 활동을 완료(보관)하면 결과물을 더 바꿀 수 없다.
+  if (lockedByArchive(c.access.activity)) return NextResponse.json({ error: ARCHIVE_LOCKED_MESSAGE }, { status: 409 });
+  if (await removesLastMaterialAfterFeedback(c.submission)) {
+    return NextResponse.json({ error: LAST_MATERIAL_AFTER_FEEDBACK_MESSAGE }, { status: 400 });
+  }
   const { error } = await supabaseAdmin.from('learning_submission_boards').delete().eq('id', c.link.id);
   if (error) return serverError(error);
   const submitted = await recalcSubmissionStatus(c.submission);

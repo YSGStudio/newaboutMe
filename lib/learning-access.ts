@@ -23,7 +23,7 @@ export type LearningActivityRow = {
   unit: string;
   title: string;
   created_at: string;
-  /** 교사가 "완료"를 눌러 보관한 시각. 있으면 학생 자기점검도 잠긴다(answerLockedByArchive). */
+  /** 교사가 "완료"를 눌러 보관한 시각. 있으면 학생 결과물·자기점검이 모두 잠긴다(lockedByArchive). */
   archived_at: string | null;
 };
 
@@ -254,8 +254,12 @@ export async function recalcSubmissionStatus(submission: LearningSubmissionRow) 
 }
 
 /**
- * 서술 피드백이나 요소별 교사 등급이 하나라도 달린 뒤에는 학생이 고칠 수 없다.
- * UI 잠금과 별개로 라우트에서도 막는다. 교사가 둘 다 지우면 잠금이 풀린다.
+ * 잠금 규칙 (2026-12-02 사용자 요청으로 바꿈)
+ * - 자기점검(질문 답): 서술 피드백이나 요소별 교사 등급이 하나라도 달리면 잠긴다(lockedByFeedback).
+ *   교사가 둘 다 지우면 다시 풀린다.
+ * - 결과물(파일·링크·작업장): 피드백·등급과 상관없이 교사가 활동을 "완료"(보관)할 때 잠긴다(lockedByArchive).
+ * - 완료하면 자기점검도 함께 잠긴다. 교사가 보관함에서 "되돌리기"를 누르면(archived_at = null) 다시 풀린다.
+ * UI 잠금과 별개로 라우트에서도 막는다.
  */
 export async function lockedByFeedback(submission: { id: string; feedback_text: string | null }) {
   if (submission.feedback_text) return true;
@@ -267,19 +271,32 @@ export async function lockedByFeedback(submission: { id: string; feedback_text: 
   return (count ?? 0) > 0;
 }
 
-export const LOCKED_MESSAGE = '선생님 피드백이 등록되어 더 이상 고칠 수 없어요.';
+export const ANSWER_LOCKED_MESSAGE = '선생님 피드백이 와서 자기점검은 이제 고칠 수 없어요.';
 
-/**
- * 자기점검(질문 답)은 피드백·등급이 달려도 잠그지 않고, 교사가 활동을 "완료"(보관)할 때 잠근다.
- * 결과물(파일·링크)은 위 lockedByFeedback 규칙을 그대로 따른다.
- * 교사가 보관함에서 "되돌리기"를 누르면(archived_at = null) 다시 쓸 수 있다.
- */
-export function answerLockedByArchive(activity: { archived_at: string | null }) {
+export function lockedByArchive(activity: { archived_at: string | null }) {
   return Boolean(activity.archived_at);
 }
 
-export const ANSWER_LOCKED_MESSAGE = '선생님이 활동을 마쳐서 이제 고칠 수 없어요.';
-export const ANSWER_BLANK_AFTER_FEEDBACK_MESSAGE = '선생님 피드백이 온 뒤에는 답을 비워 둘 수 없어요.';
+export const ARCHIVE_LOCKED_MESSAGE = '선생님이 활동을 마쳐서 이제 고칠 수 없어요.';
+
+/**
+ * 질문이 없는 활동은 결과물만으로 제출이 완료된다. 피드백·등급이 달린 뒤 마지막 결과물을 지우면
+ * 제출이 미제출로 되돌아가 평가가 붙은 채 상태만 사라진다 — 바꿔 넣기는 되지만 다 비우는 것은 막는다.
+ */
+export async function removesLastMaterialAfterFeedback(submission: LearningSubmissionRow) {
+  const [hasFeedback, { count: questionCount }, { count: fileCount }, { count: linkCount }, { count: boardCount }] =
+    await Promise.all([
+      lockedByFeedback(submission),
+      supabaseAdmin.from('learning_activity_questions').select('id', { count: 'exact', head: true }).eq('activity_id', submission.activity_id),
+      supabaseAdmin.from('learning_submission_files').select('id', { count: 'exact', head: true }).eq('submission_id', submission.id),
+      supabaseAdmin.from('learning_submission_links').select('id', { count: 'exact', head: true }).eq('submission_id', submission.id),
+      supabaseAdmin.from('learning_submission_boards').select('id', { count: 'exact', head: true }).eq('submission_id', submission.id),
+    ]);
+  if (!hasFeedback || (questionCount ?? 0) > 0) return false;
+  return (fileCount ?? 0) + (linkCount ?? 0) + (boardCount ?? 0) <= 1;
+}
+
+export const LAST_MATERIAL_AFTER_FEEDBACK_MESSAGE = '선생님 피드백이 온 뒤에는 결과물을 모두 지울 수 없어요. 새 결과물을 먼저 올려 주세요.';
 
 /**
  * 이 활동에 교사 등급이 하나라도 저장됐는지.

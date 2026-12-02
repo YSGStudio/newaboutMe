@@ -87,9 +87,9 @@ type Detail = {
     boards?: EvidenceBoard[];
   } | null;
   status: LearningStatus;
-  /** 선생님 피드백이나 평가가 있어 결과물(사진·PDF·링크)을 더 바꿀 수 없는지 */
+  /** 선생님이 활동을 완료해서 결과물(사진·PDF·링크·작업장)을 더 바꿀 수 없는지 — 피드백이 와도 완료 전까지는 올릴 수 있어요 */
   locked: boolean;
-  /** 선생님이 활동을 완료해서 자기점검을 더 고칠 수 없는지 — 피드백이 와도 완료 전까지는 고칠 수 있어요 */
+  /** 선생님 피드백이나 평가가 있거나 활동을 완료해서 자기점검을 더 고칠 수 없는지 */
   answerLocked: boolean;
 };
 
@@ -564,11 +564,11 @@ export default function LearningContent() {
                   background: '#ecfdf5', border: '1px solid #6ee7b7', color: '#047857',
                   fontSize: 13, lineHeight: 1.6,
                 }}>
-                  {answerLocked
+                  {locked
                     ? '선생님이 활동을 마쳐서 이제 고칠 수 없어요. 피드백을 읽어보세요.'
                     : detail.submission?.feedback_text || detail.status === 'reviewed'
-                      ? '선생님 피드백이 도착했어요. 결과물은 이제 바꿀 수 없지만, 자기점검은 선생님이 활동을 마치기 전까지 더 고쳐 쓸 수 있어요.'
-                      : '선생님이 평가하고 있어요. 결과물은 이제 바꿀 수 없지만, 자기점검은 선생님이 활동을 마치기 전까지 더 고쳐 쓸 수 있어요.'}
+                      ? '선생님 피드백이 도착했어요. 자기점검은 이제 바꿀 수 없지만, 결과물은 선생님이 활동을 마치기 전까지 더 올릴 수 있어요.'
+                      : '선생님이 평가하고 있어요. 자기점검은 이제 바꿀 수 없지만, 결과물은 선생님이 활동을 마치기 전까지 더 올릴 수 있어요.'}
                 </p>
               )}
 
