@@ -218,16 +218,15 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
   };
 
   const openCard = cards.find((c) => c.id === openId) ?? null;
-  // 유튜브 링크는 카드 창을 넓혀 그 안에서 재생한다(attachments/video-play.ts). 카드 창을 닫으면 멈춘다.
+  // 유튜브 링크는 카드 창 안에서 첨부 영상을 눌러야 재생한다(attachments/video-play.ts). 카드 창을 닫으면 멈춘다.
   const [playingId, setPlayingId] = useState<string | null>(null);
   const videoPlay = useMemo<VideoPlay>(
     () => ({
       playingId,
-      play: (attachmentId) => {
+      play: (attachmentId) => setPlayingId(attachmentId),
+      openCardOf: (attachmentId) => {
         const owner = cards.find((c) => c.attachments.some((a) => a.id === attachmentId));
-        if (!owner) return;
-        setOpenId(owner.id);
-        setPlayingId(attachmentId);
+        if (owner) setOpenId(owner.id);
       },
       stop: () => setPlayingId(null),
     }),

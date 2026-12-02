@@ -5,7 +5,8 @@
  * 서버가 가져온 미리보기(제목·설명·대표 이미지·사이트)가 있으면 카드로, 없으면 URL만 보여 줍니다.
  *
  * 유튜브 영상 링크는 새 탭으로 보내지 않고 카드 창을 넓혀 그 안에서 재생합니다(2026-12-02, video-play.ts).
- * 보드 위 카드에서 누르면 그 카드 창이 열리며 재생되고, 플레이어는 카드 창 위쪽에 붙습니다(CardModal).
+ * 보드 위 카드에서 누르면 카드 창만 열고(제목·내용부터), 카드 창 안의 첨부 영상을 눌러야 재생합니다.
+ * 플레이어는 카드 창 위쪽에 붙습니다(CardModal).
  * 대표 이미지에 ▶ 표시를 얹어 영상인 것을 알립니다. Ctrl·⌘·Shift·가운데 버튼으로 누르면 예전처럼 새 탭으로 엽니다.
  * 유튜브는 서버의 미리보기 가져오기를 자주 막아서, 미리보기가 없으면 유튜브 공개 썸네일로 카드를 만듭니다.
  */
@@ -37,14 +38,15 @@ export default function LinkCard({ a, compact }: { a: AttachmentView; compact?: 
     e.stopPropagation();
     if (!playable || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    videoPlay.play(a.id);
+    if (compact) videoPlay.openCardOf(a.id);
+    else videoPlay.play(a.id);
   };
   const linkProps = {
     href: url,
     target: '_blank',
     rel: 'noopener noreferrer nofollow',
     onClick,
-    ...(playable ? { title: '눌러서 바로 보기' } : {}),
+    ...(playable ? { title: compact ? '눌러서 카드 열기' : '눌러서 크게 보기' } : {}),
   };
 
   if (!p?.ok) {

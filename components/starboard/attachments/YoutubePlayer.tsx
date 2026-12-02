@@ -8,6 +8,7 @@
  * 퍼가기가 막힌 영상·학교 필터링에 대비해 "유튜브에서 보기" 링크를 늘 함께 둔다.
  * iframe에 referrerPolicy="no-referrer"를 쓰지 않는다 — 유튜브는 출처 정보가 없으면 재생 오류(153)를 낸다.
  */
+import { useEffect, useRef } from 'react';
 import { youtubeEmbedUrl, type YoutubeVideo } from '@/lib/starboard/youtube';
 
 type Props = {
@@ -19,8 +20,14 @@ type Props = {
 };
 
 export default function YoutubePlayer({ video, title, url, onStop }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  // 첨부 칸(아래쪽)에서 눌러 재생하므로 카드 창을 맨 위로 올려 영상과 제목을 함께 보여 준다.
+  useEffect(() => {
+    box.current?.closest('.sb-modal')?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   return (
-    <div className="sb-video-player" data-testid="youtube-player">
+    <div ref={box} className="sb-video-player" data-testid="youtube-player">
       <div className="sb-video-frame">
         <iframe
           src={youtubeEmbedUrl(video)}
