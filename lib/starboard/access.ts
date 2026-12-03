@@ -13,6 +13,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { Actor } from '@/lib/group-project/actor';
 import { forbiddenResponse, isUuid, notFoundResponse } from '@/lib/group-project/http';
 import type { Access, Project } from './types';
+import { dbFail } from './http';
 
 /** SQL 함수에 넘길 행위자 인자. 둘 중 하나만 채운다. */
 export function who(actor: Actor) {
@@ -86,24 +87,24 @@ export type BoardContext = {
   canWrite: boolean;
 };
 
-/** 작업장을 볼 수 있는가(원본 can_read_board). 학생 접근 수준은 sb_student_access로 계산한다. */
+/**
+ * 작업장을 볼 수 있는가(원본 can_read_board). 학생 접근 수준은 sb_student_access로 계산한다.
+ * 작업장·프로젝트·접근 수준을 DB 함수 sb_board_context 한 번으로 받는다(2026-12-03, 예전에는 왕복 2번).
+ * DB가 응답하지 못하면 404가 아니라 500으로 돌려준다(서버가 바쁠 때 "찾을 수 없어요"로 보이던 것).
+ */
 export async function loadBoard(actor: Actor, boardId: string): Promise<BoardContext | Fail> {
   if (!isUuid(boardId)) return { error: notFoundResponse() };
-  const { data } = await supabaseAdmin
-    .from('sb_boards')
-    .select('*, sb_projects!inner(*)')
-    .eq('id', boardId)
-    .maybeSingle();
+  const { data, error } = await supabaseAdmin.rpc('sb_board_context', { p_board: boardId, ...who(actor) });
+  if (error) return { error: dbFail(error) };
   if (!data) return { error: notFoundResponse() };
-  const { sb_projects: project, ...board } = data as BoardRow & { sb_projects: Project };
-  if (actor.kind === 'teacher') {
-    if (project.teacher_id !== actor.id) return { error: notFoundResponse() };
-    return { actor, board, project, isTeacher: true, access: 'teacher', canWrite: true };
-  }
-  if (project.class_id !== actor.classId || project.archived_at) return { error: notFoundResponse() };
-  const { data: access, error } = await supabaseAdmin.rpc('sb_student_access', { b: boardId, p_student: actor.id });
-  if (error || !access || access === 'none') return { error: notFoundResponse() };
-  return { actor, board, project, isTeacher: false, access: access as Access, canWrite: access === 'edit' };
+  return toBoardContext(actor, data as BoardContextRow);
+}
+
+type BoardContextRow = { board: BoardRow; project: Project; access: Access | 'teacher' };
+
+function toBoardContext(actor: Actor, row: BoardContextRow): BoardContext {
+  const isTeacher = row.access === 'teacher';
+  return { actor, board: row.board, project: row.project, isTeacher, access: row.access, canWrite: isTeacher || row.access === 'edit' };
 }
 
 /** 담임 교사만 바꿀 수 있는 작업장 설정·섹션·권한 등. 학생이 볼 수 있으면 403, 아니면 404. */
@@ -137,18 +138,12 @@ export type CardContext = BoardContext & { card: CardRow; canWriteCard: boolean 
  */
 export async function loadCard(actor: Actor, cardId: string): Promise<CardContext | Fail> {
   if (!isUuid(cardId)) return { error: notFoundResponse() };
-  const { data } = await supabaseAdmin.from('sb_cards').select('*').eq('id', cardId).maybeSingle();
-  const card = data as CardRow | null;
-  if (!card) return { error: notFoundResponse() };
-  const board = await loadBoard(actor, card.board_id);
-  if ('error' in board) return board;
-  const args = { card: cardId, ...who(actor) };
-  const [{ data: canRead }, { data: canWrite }] = await Promise.all([
-    supabaseAdmin.rpc('sb_can_read_card', args),
-    supabaseAdmin.rpc('sb_can_write_card', args),
-  ]);
-  if (!canRead) return { error: notFoundResponse() };
-  return { ...board, card, canWriteCard: !!canWrite };
+  // 카드·작업장·프로젝트·접근 수준·읽기·쓰기를 DB 함수 sb_card_context 한 번으로(2026-12-03, 예전에는 왕복 5번)
+  const { data, error } = await supabaseAdmin.rpc('sb_card_context', { p_card: cardId, ...who(actor) });
+  if (error) return { error: dbFail(error) };
+  if (!data) return { error: notFoundResponse() };
+  const row = data as BoardContextRow & { card: CardRow; can_write: boolean };
+  return { ...toBoardContext(actor, row), card: row.card, canWriteCard: !!row.can_write };
 }
 
 /** 카드를 쓸 수 있어야 하는 동작. 읽을 수 없으면 404, 읽을 수만 있으면 403. */

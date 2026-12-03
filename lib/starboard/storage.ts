@@ -139,23 +139,35 @@ const signedCache = new Map<string, { url: string; exp: number }>();
 
 export type SignedUrl = { url: string; exp: number };
 
+/** 지금 서명 중인 경로 → 그 결과. 반 전체가 같은 순간 같은 새 사진을 받으면 서명을 한 번만 한다. */
+const signing = new Map<string, Promise<SignedUrl | undefined>>();
+
 export async function signPathsCached(paths: string[], now = Date.now()): Promise<Record<string, SignedUrl>> {
   const out: Record<string, SignedUrl> = {};
   const missing: string[] = [];
+  const waiting: [string, Promise<SignedUrl | undefined>][] = [];
   for (const p of new Set(paths.filter(Boolean))) {
     const hit = signedCache.get(p);
     if (hit && hit.exp - now > SIGNED_URL_REUSE_MIN_MS) out[p] = hit;
+    else if (signing.has(p)) waiting.push([p, signing.get(p)!]);
     else missing.push(p);
   }
   if (missing.length) {
     const exp = now + SIGNED_URL_SECONDS * 1000;
-    const fresh = await signPaths(missing);
-    if (signedCache.size + missing.length > SIGNED_CACHE_MAX) signedCache.clear();
-    for (const [p, url] of Object.entries(fresh)) {
-      const entry = { url, exp };
-      signedCache.set(p, entry);
-      out[p] = entry;
+    const batch = signPaths(missing).then((fresh) => {
+      if (signedCache.size + missing.length > SIGNED_CACHE_MAX) signedCache.clear();
+      for (const [p, url] of Object.entries(fresh)) signedCache.set(p, { url, exp });
+      return fresh;
+    });
+    for (const p of missing) {
+      const one = batch.then((fresh) => (fresh[p] ? { url: fresh[p], exp } : undefined)).finally(() => signing.delete(p));
+      signing.set(p, one);
+      waiting.push([p, one]);
     }
+  }
+  for (const [p, pending] of waiting) {
+    const got = await pending;
+    if (got) out[p] = got;
   }
   return out;
 }

@@ -46,10 +46,17 @@ function sortCards(cards: CardView[]) {
 
 /**
  * 낙관적 업데이트: apply로 화면을 먼저 바꾸고 work로 저장한다.
- * 저장이 끝나면(성공·실패 모두) 서버 화면을 다시 받은 뒤에 화면 변경을 걷어 내므로 깜빡이지 않는다.
- * 실패하면 화면은 서버 상태로 돌아가고 오류를 다시 던진다(부르는 쪽이 글을 되살리거나 안내한다).
+ * - 실패하면 서버 화면을 다시 받은 뒤 화면 변경을 걷어 내고 오류를 다시 던진다(부르는 쪽이 글을 되살리거나 안내한다).
+ * - 성공하면 바로 다시 받지 않는다(2026-12-03). 화면 변경을 그대로 두었다가, 저장이 끝난 뒤에 요청한 서버 화면이
+ *   오면(BoardView.fetched_at) 걷어 낸다. 내 저장도 변경 알림을 내므로 BoardScreen이 5~10초 모아 받을 때
+ *   친구들의 변경과 함께 한 번에 맞춰진다 — 저장마다 화면 전체를 따로 받던 요청이 사라진다.
+ * - opts.refetch: 성공해도 바로 다시 받는다. 사진·링크처럼 서버가 만든 내용(미리보기 등)을 곧바로 보여야 할 때.
  */
-export type Optimistic = (apply: (v: BoardView) => BoardView, work: () => Promise<unknown>) => Promise<void>;
+export type Optimistic = (
+  apply: (v: BoardView) => BoardView,
+  work: () => Promise<unknown>,
+  opts?: { refetch?: boolean },
+) => Promise<void>;
 
 type Props = {
   view: BoardView;
@@ -65,19 +72,35 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
   const { api, isTeacher } = useSb();
   // 저장 중인 변경(카드 올리기·고치기·지우기, 댓글 쓰기·지우기)을 서버 화면 위에 겹친다.
   // 폴링으로 서버 화면이 새로 와도 저장이 끝날 때까지 계속 겹쳐 보여 준다.
-  const [ops, setOps] = useState<{ id: number; apply: (v: BoardView) => BoardView }[]>([]);
+  // settledAt: 저장이 끝난 시각. 그 뒤에 요청한 서버 화면이 오면 이 변경은 서버 화면에 들어 있으므로 걷어 낸다.
+  const [ops, setOps] = useState<{ id: number; apply: (v: BoardView) => BoardView; settledAt?: number }[]>([]);
   const opSeq = useRef(0);
+  const fetchedAt = serverView.fetched_at ?? 0;
+  useEffect(() => {
+    setOps((list) => {
+      const next = list.filter((op) => !(op.settledAt && fetchedAt > op.settledAt));
+      return next.length === list.length ? list : next;
+    });
+  }, [fetchedAt]);
   const view = useMemo(() => ops.reduce((v, op) => op.apply(v), serverView), [ops, serverView]);
   const applyOptimistic = useCallback<Optimistic>(
-    async (apply, work) => {
+    async (apply, work, opts) => {
       const id = ++opSeq.current;
       setOps((list) => [...list, { id, apply }]);
       try {
         await work();
-      } finally {
+      } catch (e) {
         await Promise.resolve(onChanged()).catch(() => {});
         setOps((list) => list.filter((op) => op.id !== id));
+        throw e;
       }
+      if (opts?.refetch) {
+        await Promise.resolve(onChanged()).catch(() => {});
+        setOps((list) => list.filter((op) => op.id !== id));
+        return;
+      }
+      const settledAt = Date.now();
+      setOps((list) => list.map((op) => (op.id === id ? { ...op, settledAt } : op)));
     },
     [onChanged],
   );
@@ -129,13 +152,14 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
     if (card.column_id === columnId && card.position === position) return;
     const updated = cards.map((c) => (c.id === card.id ? { ...c, column_id: columnId, position } : c));
     setOptimistic({ base: view.cards, cards: updated });
+    // 성공하면 다시 받지 않는다 — 모아 받기가 맞춘다(Optimistic 주석). 실패하면 서버 화면으로 돌린다.
     api(`/cards/${card.id}/move`, json('POST', { columnId, position }))
       .then(() => setError(''))
       .catch((e: Error) => {
         setError(e.message);
         setOptimistic(null);
-      })
-      .finally(onChanged);
+        onChanged();
+      });
   };
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
@@ -188,8 +212,15 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
     };
     // 서버가 카드 id를 돌려준 뒤 폴링으로 진짜 카드가 먼저 오면 임시 카드는 그리지 않는다(두 장으로 보이지 않게)
     let createdId: string | null = null;
+    // 사진·링크를 붙이면 저장 뒤 바로 다시 받아 내 사진을 보여 준다. 글만 있으면 모아 받기에 맡긴다(Optimistic 주석).
+    const withAttachments = draft.files.length > 0 || parseLinks(draft.linkText).urls.length > 0;
     applyOptimistic(
-      (v) => (createdId && v.cards.some((c) => c.id === createdId) ? v : { ...v, cards: [...v.cards, temp] }),
+      (v) => {
+        if (createdId && v.cards.some((c) => c.id === createdId)) return v;
+        // 저장이 끝났으면 진짜 id로, 고칠 수 있는 내 카드로 보여 준다(서버 화면이 오기 전까지)
+        const card = createdId ? { ...temp, id: createdId, pending: false, can_edit: true } : temp;
+        return { ...v, cards: [...v.cards, card] };
+      },
       async () => {
         const created = await api<{ id: string }>(
           `/boards/${view.board.id}/cards`,
@@ -211,6 +242,7 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
         for (const url of parseLinks(draft.linkText).urls) await addCardLink(api, created.id, url).catch((err: Error) => failed.push(`${url}: ${err.message}`));
         setError(failed.length ? `카드는 올렸지만 첨부 ${failed.length}개를 올리지 못했어요. ${failed.join(' ')}` : '');
       },
+      { refetch: withAttachments },
     ).catch((e: Error) => {
       setRetry({ columnId: column.id, draft, error: e.message || '올리지 못했어요.' });
       setComposeId(column.id);

@@ -153,6 +153,8 @@ export type BoardView = {
    * 화면은 이 주소를 기억해 두고(useSignedUrls primeSignedUrls) 서명 URL 라우트를 따로 부르지 않는다.
    */
   signed_urls?: Record<string, { url: string; exp: number }>;
+  /** 화면이 이 응답을 요청한 시각(ms). 서버가 아니라 BoardScreen이 붙인다 — 저장이 끝난 뒤의 화면인지 가린다(Kanban). */
+  fetched_at?: number;
   my_evaluation: {
     levels: Record<string, number>;
     feedback: string;

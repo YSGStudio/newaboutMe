@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   identity: vi.fn(),
   session: vi.fn(),
   sign: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -18,11 +19,12 @@ vi.mock('@/lib/student-session', () => ({
   requireStudentSession: h.session,
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: { storage: { from: () => ({ createSignedUrls: h.sign }) } },
+  supabaseAdmin: { storage: { from: () => ({ createSignedUrls: h.sign }) }, rpc: h.rpc },
 }));
 
 import { requireActor } from '@/lib/group-project/actor';
 import { signPathsCached } from '@/lib/starboard/storage';
+import { loadBoard, loadCard } from '@/lib/starboard/access';
 
 const student = { student: { id: 's1', name: '학생', class_id: 'c1' } };
 const req = (path: string, method: string) =>
@@ -91,9 +93,58 @@ describe('signPathsCached', () => {
     expect(h.sign).toHaveBeenLastCalledWith(['b/c/5.thumb.png'], 600);
   });
 
+  it('같은 순간 같은 새 경로를 여러 명이 받으면 서명은 한 번', async () => {
+    const now = 5_000_000_000;
+    const [a, b] = await Promise.all([signPathsCached(['b/c/7.thumb.png'], now), signPathsCached(['b/c/7.thumb.png'], now)]);
+    expect(h.sign).toHaveBeenCalledTimes(1);
+    expect(a['b/c/7.thumb.png']).toEqual(b['b/c/7.thumb.png']);
+  });
+
   it('서명에 실패하면 빈 결과(화면이 따로 받는다)', async () => {
     h.sign.mockResolvedValue({ data: null, error: { message: 'down' } });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await signPathsCached(['b/c/6.thumb.png'], 4_000_000_000)).toEqual({});
+  });
+});
+
+describe('loadBoard·loadCard — 권한 확인 한 번(sb_board_context·sb_card_context)', () => {
+  const B = '00000000-0000-0000-0004-000000000001';
+  const C = '00000000-0000-0000-0006-000000000001';
+  const studentActor = { kind: 'student' as const, id: 's1', name: '학생', classId: 'c1' };
+  const teacherActor = { kind: 'teacher' as const, id: 't1', name: '교사', profile: {} as never };
+  const row = (access: string) => ({ board: { id: B }, project: { id: 'p1' }, access });
+  beforeEach(() => h.rpc.mockReset());
+
+  it('DB 함수를 한 번만 부르고 학생 접근 수준을 그대로 쓴다', async () => {
+    h.rpc.mockResolvedValue({ data: row('read'), error: null });
+    const ctx = await loadBoard(studentActor, B);
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+    expect(h.rpc).toHaveBeenCalledWith('sb_board_context', { p_board: B, p_teacher: null, p_student: 's1' });
+    expect(ctx).toMatchObject({ isTeacher: false, access: 'read', canWrite: false });
+  });
+
+  it('교사는 teacher·쓰기 가능', async () => {
+    h.rpc.mockResolvedValue({ data: row('teacher'), error: null });
+    expect(await loadBoard(teacherActor, B)).toMatchObject({ isTeacher: true, access: 'teacher', canWrite: true });
+  });
+
+  it('볼 수 없으면 404, DB가 응답하지 못하면 500', async () => {
+    h.rpc.mockResolvedValue({ data: null, error: null });
+    expect(((await loadBoard(studentActor, B)) as { error: Response }).error.status).toBe(404);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.rpc.mockResolvedValue({ data: null, error: { message: 'upstream request timeout' } });
+    expect(((await loadCard(studentActor, C)) as { error: Response }).error.status).toBe(500);
+  });
+
+  it('카드: 쓰기 가능 여부와 카드 행을 돌려준다', async () => {
+    h.rpc.mockResolvedValue({ data: { ...row('edit'), card: { id: C }, can_write: true }, error: null });
+    const ctx = await loadCard(studentActor, C);
+    expect(h.rpc).toHaveBeenCalledWith('sb_card_context', { p_card: C, p_teacher: null, p_student: 's1' });
+    expect(ctx).toMatchObject({ card: { id: C }, canWriteCard: true, canWrite: true });
+  });
+
+  it('잘못된 id는 DB를 부르지 않고 404', async () => {
+    expect(((await loadCard(studentActor, 'x')) as { error: Response }).error.status).toBe(404);
+    expect(h.rpc).not.toHaveBeenCalled();
   });
 });

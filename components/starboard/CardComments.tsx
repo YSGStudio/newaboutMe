@@ -80,7 +80,13 @@ export default function CardComments({ cardId, full }: { cardId: string; full?: 
     let createdId: string | null = null;
     env
       .optimistic(
-        (v) => withComments(v, (list) => (createdId && list.some((x) => x.id === createdId) ? list : [...list, temp])),
+        (v) =>
+          withComments(v, (list) =>
+            createdId && list.some((x) => x.id === createdId)
+              ? list
+              : // 저장이 끝났으면 진짜 id로, 지울 수 있는 내 댓글로 보여 준다(서버 화면이 오기 전까지)
+                [...list, createdId ? { ...temp, id: createdId, pending: false, can_delete: true } : temp],
+          ),
         async () => {
           createdId = (await api<{ id: string }>(`/cards/${cardId}/comments`, json('POST', { body }))).id;
         },

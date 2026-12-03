@@ -54,11 +54,13 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
 
   const fetchView = useCallback(async () => {
     try {
+      const requestedAt = Date.now();
       const r = await api<{ view: BoardView }>(`/boards/${boardId}?rubric=1`);
       primeSignedUrls(r.view.signed_urls);
       seenAt.current = r.view.content_at ?? null;
-      setView(r.view);
-      viewCache?.set(boardId, r.view);
+      const next = { ...r.view, fetched_at: requestedAt };
+      setView(next);
+      viewCache?.set(boardId, next);
       fromCache.current = false;
       setError('');
     } catch (e) {

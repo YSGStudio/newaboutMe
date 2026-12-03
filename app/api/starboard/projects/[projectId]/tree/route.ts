@@ -29,7 +29,7 @@ export async function GET(req: Request, { params }: Params) {
     supabaseAdmin.rpc('sb_get_board_tree', args),
     skipCounts ? { data: [], error: null } : supabaseAdmin.rpc('sb_visible_card_counts', args),
     open
-      ? supabaseAdmin.from('sb_board_events').select('board_id, content_at, structure_at').eq('project_id', ctx.project.id)
+      ? supabaseAdmin.from('sb_board_events').select('board_id, content_at, structure_at, counts_at').eq('project_id', ctx.project.id)
       : { data: null, error: null },
   ]);
   const failed = tree.error ?? counts.error ?? events.error;

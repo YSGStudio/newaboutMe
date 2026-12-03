@@ -147,9 +147,12 @@ export default function CardModal({ workspace, card, serverVersion, boardId, tem
     if (!optimistic) return run(() => saveWork(body, !patch), after);
     setError('');
     after?.();
+    // 링크를 붙이는 저장은 바로 다시 받아 링크 미리보기를 보여 준다. 글만 고치면 모아 받기에 맡긴다.
+    const withLinks = !patch && parseLinks(linkText).urls.length > 0;
     return optimistic(
       (v) => ({ ...v, cards: v.cards.map((c) => (c.id === card.id ? { ...c, ...body, updated_at: new Date().toISOString() } : c)) }),
       () => saveWork(body, !patch),
+      { refetch: withLinks },
     ).catch((e: Error) => {
       setError(e.message || '저장하지 못했습니다.');
       if (!patch) setEditing(true);

@@ -56,10 +56,21 @@ const COUNTS_MIN_GAP_MS = 15_000;
 const LIVE_POLL_INTERVAL_MS = 60_000;
 /** 처음 열 때 변경 시각을 함께 받았으니 이 시간 동안은 폴링을 건너뛴다(ms). */
 const OPEN_POLL_SKIP_MS = 10_000;
+/**
+ * 변경 알림 방송이 끊긴 동안의 폴링 상한(ms). 끊긴 채로 폴링할 때마다 간격을 두 배로 늘린다(10 → 20 → 40 → 60초).
+ * 방송이 끊기는 건 대개 서버가 바쁠 때라, 반 전체가 10초마다 묻던 것을 그대로 두면 회복을 더 늦춘다(2026-12-03).
+ * 다시 연결되면 원래 간격으로 돌아간다.
+ */
+const OFFLINE_POLL_MAX_MS = 60_000;
 
 type RoomScreen = Exclude<Screen, { name: 'projects' } | { name: 'criteria' }>;
 type Tree = { project: Project; isTeacher: boolean; nodes: TreeNode[] };
-type Ev = { board_id: string; content_at: string; structure_at: string };
+/**
+ * 작업장별 변경 시각(sb_board_events). counts_at은 보이는 카드 수가 달라질 수 있는 변경(카드 생성·삭제·섹션 이동,
+ * 섹션 변경)에만 오른다(2026-12-03) — 댓글·본문 수정에는 카드 수를 다시 세지 않는다.
+ * 마이그레이션 전 서버처럼 counts_at이 없으면 내용 변경마다 센다(예전 동작).
+ */
+type Ev = { board_id: string; content_at: string; structure_at: string; counts_at?: string | null };
 
 export type RoomSignals = {
   /** 구조가 바뀔 때마다 오른다 */
@@ -119,6 +130,13 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
   const [liveInterval] = useState(() => LIVE_POLL_INTERVAL_MS + Math.round(Math.random() * POLL_JITTER_MS));
   /** 변경 알림 방송을 듣고 있는지. 듣는 동안 폴링은 안전장치로만 느리게 돈다. */
   const [live, setLive] = useState(false);
+  const liveRef = useRef(false);
+  liveRef.current = live;
+  /** 방송이 끊긴 채로 폴링한 횟수(간격 늘리기, OFFLINE_POLL_MAX_MS 주석) */
+  const [offlineStep, setOfflineStep] = useState(0);
+  useEffect(() => {
+    if (live) setOfflineStep(0);
+  }, [live]);
   /** 마지막으로 카드 수를 받은 시각과 미뤄 둔 카드 수 요청 */
   const countsAt = useRef(0);
   const countsTimer = useRef<number | null>(null);
@@ -161,11 +179,15 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
 
     let structure = !!prev && prev.size !== next.size;
     const changed: string[] = [];
+    /** 카드 수를 다시 셀 작업장(Ev 주석) */
+    const countsChanged: string[] = [];
     if (prev) {
       for (const [id, event] of next) {
         const before = prev.get(id);
         if (!before || before.structure_at !== event.structure_at) structure = true;
         if (before && before.content_at !== event.content_at) changed.push(id);
+        const knowsCounts = before?.counts_at !== undefined && event.counts_at !== undefined;
+        if (before && (knowsCounts ? before.counts_at !== event.counts_at : before.content_at !== event.content_at)) countsChanged.push(id);
       }
     }
     // 받을 카드 수가 남아 있어도, 방금 실패했다면 재시도 시각 전에는 쉰다(아래 COUNTS_RETRY_MS 주석).
@@ -191,9 +213,9 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
       pendingCounts.current.clear();
       setCounts({});
     }
-    const changedIds = new Set(changed);
+    const countIds = new Set(countsChanged);
     for (const node of currentTree.nodes) {
-      if (node.accessible && (!prev || structure || changedIds.has(node.id))) pendingCounts.current.add(node.id);
+      if (node.accessible && (!prev || structure || countIds.has(node.id))) pendingCounts.current.add(node.id);
     }
     if (!countsTimer.current) await flushCounts();
   }, [loadTree, flushCounts]);
@@ -206,6 +228,7 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
 
   const poll = useCallback(() => enqueue(async () => {
     if (Date.now() < pollPauseUntil.current) return;
+    if (!liveRef.current) setOfflineStep((n) => Math.min(n + 1, 3));
     const started = Date.now();
     let events: Ev[];
     try {
@@ -218,7 +241,10 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     await applyEvents(new Map(events.map((e) => [e.board_id, e])));
   }), [enqueue, api, projectId, applyEvents]);
 
-  usePoll(poll, { enabled: Boolean(tree), intervalMs: live ? liveInterval : pollInterval, immediate: true });
+  // 첫 변경 시각은 openProject가 받아 두므로 바로 묻지 않는다(immediate 없음 — 간격이 바뀔 때마다 한 번 더 묻던 것도 막는다).
+  // 탭에 돌아오면 usePoll이 바로 한 번 맞춘다.
+  const offlineInterval = Math.min(pollInterval * 2 ** offlineStep, OFFLINE_POLL_MAX_MS);
+  usePoll(poll, { enabled: Boolean(tree), intervalMs: live ? liveInterval : offlineInterval });
 
   // 변경 알림 방송 듣기(2026-12-03). DB 트리거(sb_board_events_broadcast)가 작업장 id와 변경 시각만 보낸다.
   // 방송 하나가 바뀐 작업장 하나의 새 시각이므로, 지난 목록에 그 한 줄만 바꿔 넣어 폴링과 같은 판단을 탄다.
