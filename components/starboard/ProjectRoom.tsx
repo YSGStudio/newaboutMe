@@ -5,8 +5,10 @@
  * 왼쪽 작업장 사이드바는 방 안 모든 화면에서 유지되고(작업장 설정 화면에서만 숨김), 오른쪽에 현재 화면을 그립니다.
  * 프로젝트를 열면(home) 소개·최신 카드·멤버 화면 대신 첫 작업장의 카드 화면으로 바로 갑니다(교사·학생 모두).
  *
- * 실시간 반영: 원본은 Supabase Realtime(board_events)을 구독했다. 별빛로그 학생은 Auth 사용자가 아니라
- * 같은 방식을 쓸 수 없어, 10초마다 변경 시각(versions)만 가볍게 읽고 바뀐 것만 다시 부른다.
+ * 실시간 반영(2026-12-03~): DB 트리거가 'sb:project:<id>' 채널로 보내는 변경 알림 방송(Realtime Broadcast)을 듣는다.
+ * 학생은 Auth 사용자가 아니라 원본처럼 테이블 변경 구독(RLS)은 못 쓰고, 내용 없는 public 방송만 쓴다.
+ * 방송을 듣는 동안 폴링은 60초 안전장치로만 돌고, 연결이 끊기면 아래 10초 폴링으로 돌아간다.
+ * 예전 방식: 10초마다 변경 시각(versions)만 가볍게 읽고 바뀐 것만 다시 부른다.
  * (2026-12-02 3초→10초: 내용이 바뀌면 보고 있는 학생 전원이 보드 화면을 다시 불러, 수업 중 운영 DB(Micro)의
  *  CPU가 바닥나 로그인·대시보드까지 느려졌다. 내가 고친 카드는 낙관적 업데이트로 바로 보이므로
  *  남의 변경이 몇 초 늦게 오는 것만 달라진다. POLL_INTERVAL_MS를 줄이면 되돌릴 수 있다.)
@@ -22,6 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Notice from '@/components/ui/Notice';
 import usePoll from '@/lib/use-poll';
+import { createSupabaseBrowser } from '@/lib/supabase/browser';
 import type { BoardView, Project, TreeNode } from '@/lib/starboard/types';
 import { firstAccessible } from '@/lib/starboard/tree';
 import { json, useSb, type Screen } from './context';
@@ -47,6 +50,10 @@ const POLL_BACKOFF_MS = 30_000;
  * 사이드바 카드 수만 늦게 맞춰질 뿐 화면 갱신(신호)은 그대로 돈다.
  */
 const COUNTS_RETRY_MS = 60_000;
+/** 카드 수는 이 간격 안에 한 번만 센다(사이드바 숫자라 몇 초 늦어도 된다). */
+const COUNTS_MIN_GAP_MS = 15_000;
+/** 변경 알림 방송을 듣는 동안의 안전장치 폴링 주기. 방송을 놓친 변경을 이 안에 따라잡는다. */
+const LIVE_POLL_INTERVAL_MS = 60_000;
 
 type RoomScreen = Exclude<Screen, { name: 'projects' } | { name: 'criteria' }>;
 type Tree = { project: Project; isTeacher: boolean; nodes: TreeNode[] };
@@ -65,6 +72,9 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
   const { api, go } = useSb();
   const projectId = screen.projectId;
   const [tree, setTree] = useState<Tree | null>(null);
+  /** 방송 처리처럼 렌더 밖에서 최신 트리를 읽을 때 */
+  const treeRef = useRef<Tree | null>(null);
+  treeRef.current = tree;
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [error, setError] = useState('');
   const [signals, setSignals] = useState<RoomSignals>({ structure: 0, content: {}, contentAt: {} });
@@ -89,19 +99,47 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
   /** 서버가 바빠서 변경 확인을 쉬는 마감 시각(ms) */
   const pollPauseUntil = useRef(0);
   const [pollInterval] = useState(() => POLL_INTERVAL_MS + Math.round(Math.random() * POLL_JITTER_MS));
+  const [liveInterval] = useState(() => LIVE_POLL_INTERVAL_MS + Math.round(Math.random() * POLL_JITTER_MS));
+  /** 변경 알림 방송을 듣고 있는지. 듣는 동안 폴링은 안전장치로만 느리게 돈다. */
+  const [live, setLive] = useState(false);
+  /** 마지막으로 카드 수를 받은 시각과 미뤄 둔 카드 수 요청 */
+  const countsAt = useRef(0);
+  const countsTimer = useRef<number | null>(null);
+  /** 변경 반영을 한 번에 하나씩(폴링과 방송이 겹쳐도 순서대로) */
+  const chain = useRef<Promise<void>>(Promise.resolve());
 
-  const poll = useCallback(async () => {
-    if (Date.now() < pollPauseUntil.current) return;
-    const started = Date.now();
-    let events: Ev[];
+  /** 받을 카드 수를 센다. 반 전체가 같은 변경을 받으므로 COUNTS_MIN_GAP_MS 안에는 한 번만, 조금씩 흩어서. */
+  const flushCounts = useCallback(async () => {
+    countsTimer.current = null;
+    const boardIds = Array.from(pendingCounts.current);
+    if (!boardIds.length) return;
+    const wait = Math.max(countsRetryAt.current, countsAt.current + COUNTS_MIN_GAP_MS) - Date.now();
+    if (wait > 0) {
+      countsTimer.current = window.setTimeout(() => void flushCounts().catch(() => {}), wait + Math.random() * 2_000);
+      return;
+    }
+    countsAt.current = Date.now();
+    let result: { counts: Record<string, number> };
     try {
-      ({ events } = await api<{ events: Ev[] }>(`/projects/${projectId}/versions`));
+      result = await api<{ counts: Record<string, number> }>(
+        `/projects/${projectId}/counts`, json('POST', { boardIds }),
+      );
     } catch (e) {
-      pollPauseUntil.current = Date.now() + POLL_BACKOFF_MS;
+      // 받을 목록은 남겨 두고(나중에 다시 센다) 재시도만 미룬다.
+      countsRetryAt.current = Date.now() + COUNTS_RETRY_MS;
       throw e;
     }
-    if (Date.now() - started > POLL_SLOW_MS) pollPauseUntil.current = Date.now() + POLL_BACKOFF_MS;
-    const next = new Map(events.map((e) => [e.board_id, e]));
+    countsRetryAt.current = 0;
+    setCounts(old => ({ ...old, ...result.counts }));
+    for (const id of boardIds) pendingCounts.current.delete(id);
+  }, [api, projectId]);
+
+  useEffect(() => () => {
+    if (countsTimer.current) window.clearTimeout(countsTimer.current);
+  }, []);
+
+  /** 작업장별 변경 시각 목록(next)을 지난번과 견주어 화면에 알린다. 폴링과 방송이 함께 쓴다. */
+  const applyEvents = useCallback(async (next: Map<string, Ev>) => {
     const prev = last.current;
 
     let structure = !!prev && prev.size !== next.size;
@@ -116,7 +154,7 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     // 받을 카드 수가 남아 있어도, 방금 실패했다면 재시도 시각 전에는 쉰다(아래 COUNTS_RETRY_MS 주석).
     const countsDue = pendingCounts.current.size > 0 && Date.now() >= countsRetryAt.current;
     if (!structure && prev && !changed.length && !countsDue) return;
-    const currentTree = structure ? await loadTree() : tree;
+    const currentTree = structure ? await loadTree() : treeRef.current;
     if (!currentTree) return;
     last.current = next;
     if (structure || changed.length) {
@@ -140,24 +178,57 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     for (const node of currentTree.nodes) {
       if (node.accessible && (!prev || structure || changedIds.has(node.id))) pendingCounts.current.add(node.id);
     }
-    const boardIds = Array.from(pendingCounts.current);
-    if (!boardIds.length || Date.now() < countsRetryAt.current) return;
-    let result: { counts: Record<string, number> };
+    if (!countsTimer.current) await flushCounts();
+  }, [loadTree, flushCounts]);
+
+  const enqueue = useCallback((work: () => Promise<void>) => {
+    const run = chain.current.then(work, work);
+    chain.current = run.catch(() => {});
+    return run;
+  }, []);
+
+  const poll = useCallback(() => enqueue(async () => {
+    if (Date.now() < pollPauseUntil.current) return;
+    const started = Date.now();
+    let events: Ev[];
     try {
-      result = await api<{ counts: Record<string, number> }>(
-        `/projects/${projectId}/counts`, json('POST', { boardIds }),
-      );
+      ({ events } = await api<{ events: Ev[] }>(`/projects/${projectId}/versions`));
     } catch (e) {
-      // 받을 목록은 남겨 두고(나중에 다시 센다) 재시도만 미룬다.
-      countsRetryAt.current = Date.now() + COUNTS_RETRY_MS;
+      pollPauseUntil.current = Date.now() + POLL_BACKOFF_MS;
       throw e;
     }
-    countsRetryAt.current = 0;
-    setCounts(old => ({ ...old, ...result.counts }));
-    pendingCounts.current.clear();
-  }, [api, projectId, loadTree, tree]);
+    if (Date.now() - started > POLL_SLOW_MS) pollPauseUntil.current = Date.now() + POLL_BACKOFF_MS;
+    await applyEvents(new Map(events.map((e) => [e.board_id, e])));
+  }), [enqueue, api, projectId, applyEvents]);
 
-  usePoll(poll, { enabled: Boolean(tree), intervalMs: pollInterval, immediate: true });
+  usePoll(poll, { enabled: Boolean(tree), intervalMs: live ? liveInterval : pollInterval, immediate: true });
+
+  // 변경 알림 방송 듣기(2026-12-03). DB 트리거(sb_board_events_broadcast)가 작업장 id와 변경 시각만 보낸다.
+  // 방송 하나가 바뀐 작업장 하나의 새 시각이므로, 지난 목록에 그 한 줄만 바꿔 넣어 폴링과 같은 판단을 탄다.
+  // 탭이 뒤에 있으면 흘려보낸다 — 돌아오면 usePoll이 바로 한 번 맞춘다.
+  const hasTree = Boolean(tree);
+  useEffect(() => {
+    if (!hasTree) return;
+    const supabase = createSupabaseBrowser();
+    const channel = supabase
+      .channel(`sb:project:${projectId}`)
+      .on('broadcast', { event: 'board_event' }, ({ payload }) => {
+        const ev = payload as Ev | undefined;
+        if (!ev?.board_id || document.hidden) return;
+        void enqueue(async () => {
+          const prev = last.current;
+          if (!prev) return;
+          const next = new Map(prev);
+          next.set(ev.board_id, ev);
+          await applyEvents(next);
+        }).catch(() => {});
+      })
+      .subscribe((status) => setLive(status === 'SUBSCRIBED'));
+    return () => {
+      setLive(false);
+      void supabase.removeChannel(channel);
+    };
+  }, [hasTree, projectId, enqueue, applyEvents]);
 
   // 프로젝트 첫 화면(home)은 첫 작업장의 카드 화면으로 바로 넘긴다. 볼 수 있는 작업장이 없을 때만 빈 안내를 그린다.
   const firstId = tree && screen.name === 'home' ? (firstAccessible(tree.nodes)?.id ?? null) : null;

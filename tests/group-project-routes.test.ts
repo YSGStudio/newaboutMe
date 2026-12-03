@@ -30,13 +30,13 @@ vi.mock('@/lib/auth', async () => {
 });
 vi.mock('@/lib/student-session', async () => {
   const { NextResponse } = await import('next/server');
-  return {
-    requireStudentSession: async () => {
-      if (h.session?.kind !== 'student') return { error: NextResponse.json({ error: 'Student session required' }, { status: 401 }) };
-      const s = h.db.rows('students').find((r) => r.id === h.session!.id)!;
-      return { student: { ...s, classes: {} } };
-    },
+  const requireStudentSession = async () => {
+    if (h.session?.kind !== 'student') return { error: NextResponse.json({ error: 'Student session required' }, { status: 401 }) };
+    const s = h.db.rows('students').find((r) => r.id === h.session!.id)!;
+    return { student: { ...s, classes: {} } };
   };
+  // 읽기 요청용 확인증(requireStudentIdentity)도 테스트에서는 같은 세션 판정을 쓴다
+  return { requireStudentSession, requireStudentIdentity: requireStudentSession };
 });
 vi.mock('@/lib/ai/usage', () => ({
   getAiUsage: async () => h.usage,
