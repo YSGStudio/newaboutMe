@@ -86,17 +86,24 @@ function StarMeter({ value, max }: { value: number | null; max: number }) {
   );
 }
 
-/** 친구 평가하기: 교사가 붙인 평가 기준마다 별점 */
+/** 친구 평가하기: 교사가 붙인 평가 기준마다 별점. 저장은 낙관적 업데이트(누르면 바로 저장됨으로 보이고 뒤에서 저장, 실패하면 되돌림). */
 export function PeerReviewModal({ boardId, target, criteria, onClose }: { boardId: string; target: { id: string; name: string }; criteria: Criterion[]; onClose: () => void }) {
   const { api } = useSb();
   const [stars, setStars] = useState<Stars | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, setPending] = useState(false);
+  /** 서버에 마지막으로 저장된 별(저장 실패 시 되돌릴 값) */
+  const saved = useRef<Stars>({});
+  /** 가장 최근 저장 요청 번호 — 앞선 요청의 늦은 응답이 결과를 덮지 않게 */
+  const saveSeq = useRef(0);
   useEffect(() => {
     // 늦게 온 응답이 이미 고른 별을 덮어쓰지 않도록, 처음 한 번만 채운다
     let alive = true;
     api<{ stars: Stars }>(`/boards/${boardId}/peer/${target.id}`)
-      .then((r) => alive && setStars((cur) => cur ?? r.stars ?? {}))
+      .then((r) => {
+        if (!alive) return;
+        saved.current = r.stars ?? {};
+        setStars((cur) => cur ?? r.stars ?? {});
+      })
       .catch(() => alive && setStars((cur) => cur ?? {}));
     return () => {
       alive = false;
@@ -113,18 +120,25 @@ export function PeerReviewModal({ boardId, target, criteria, onClose }: { boardI
         <form
           className="sb-stack"
           data-testid="peer-review-form"
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
+            // 낙관적 업데이트: 누르는 즉시 저장된 것으로 보여 주고 뒤에서 저장한다.
+            // 실패하면 그사이 별을 다시 고르지 않았을 때만 마지막으로 저장된 별로 되돌리고 알려 준다.
             e.preventDefault();
-            setPending(true);
-            try {
-              const r = await api<{ stars: Stars }>(`/boards/${boardId}/peer/${target.id}`, json('PUT', { stars }));
-              setStars(r.stars);
-              setMsg({ ok: true, text: Object.keys(r.stars).length ? '평가를 저장했어요.' : '평가를 지웠어요.' });
-            } catch (err) {
-              setMsg({ ok: false, text: err instanceof Error ? err.message : '저장하지 못했어요.' });
-            } finally {
-              setPending(false);
-            }
+            const sent = stars;
+            const seq = ++saveSeq.current;
+            setMsg({ ok: true, text: Object.keys(sent).length ? '평가를 저장했어요.' : '평가를 지웠어요.' });
+            api<{ stars: Stars }>(`/boards/${boardId}/peer/${target.id}`, json('PUT', { stars: sent }))
+              .then((r) => {
+                saved.current = r.stars;
+                if (seq !== saveSeq.current) return;
+                // 서버가 정리한 값(범위 밖 별 제외)으로 맞춘다. 그사이 바꾼 선택은 그대로 둔다.
+                setStars((cur) => (cur === sent ? r.stars : cur));
+              })
+              .catch((err: Error) => {
+                if (seq !== saveSeq.current) return;
+                setStars((cur) => (cur === sent ? saved.current : cur));
+                setMsg({ ok: false, text: err.message || '저장하지 못했어요. 다시 눌러 주세요.' });
+              });
           }}
         >
           {criteria.map((c) => (
@@ -160,8 +174,8 @@ export function PeerReviewModal({ boardId, target, criteria, onClose }: { boardI
             <button type="button" className="sb-btn ghost" onClick={onClose}>
               닫기
             </button>
-            <button className="sb-btn" disabled={pending || (done === 0 && !msg)}>
-              {pending ? '저장 중…' : '평가 저장'}
+            <button className="sb-btn" disabled={done === 0 && !msg}>
+              평가 저장
             </button>
           </div>
         </form>

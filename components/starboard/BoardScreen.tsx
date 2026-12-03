@@ -15,6 +15,9 @@ import type { RoomSignals } from './ProjectRoom';
 import Kanban from './Kanban';
 import StudentStatusOverlay from './StudentStatusOverlay';
 
+/** 남이 고친 내용 신호를 받을 때 흩어 받는 최대 지연(ms). 아래 신호 effect 참고. */
+const SIGNAL_SPREAD_MS = 3_000;
+
 type Props = {
   project: Project;
   boardId: string;
@@ -38,7 +41,11 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
   /** 지금 화면을 읽기 직전의 작업장 변경 시각. 아래 신호 effect가 이미 받은 변경인지 가린다. */
   const seenAt = useRef<string | null>(null);
 
-  const refetchView = useCallback(async () => {
+  /** 받는 중인 요청과, 그사이 또 받아야 한다는 표시(겹쳐 쏘지 않고 끝난 뒤 한 번만 더 받는다) */
+  const inFlight = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
+
+  const fetchView = useCallback(async () => {
     try {
       const r = await api<{ view: BoardView }>(`/boards/${boardId}?rubric=1`);
       seenAt.current = r.view.content_at ?? null;
@@ -60,6 +67,29 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
     }
   }, [api, boardId, viewCache]);
 
+  /**
+   * 작업장 화면 받기. 앞선 요청이 안 끝났으면 새로 쏘지 않고 끝난 뒤 한 번만 더 받는다(2026-12-03).
+   * 서버가 느려질 때 신호·저장마다 요청이 겹겹이 쌓여 DB를 더 막던 것을 끊는다.
+   */
+  const refetchView = useCallback((): Promise<void> => {
+    if (inFlight.current) {
+      again.current = true;
+      return inFlight.current;
+    }
+    const run = (async () => {
+      try {
+        do {
+          again.current = false;
+          await fetchView();
+        } while (again.current);
+      } finally {
+        inFlight.current = null;
+      }
+    })();
+    inFlight.current = run;
+    return run;
+  }, [fetchView]);
+
   // 처음 열 때와 구조가 바뀔 때는 늘 다시 받는다. 내용 변경 신호는 이미 받은 화면보다 새로울 때만 받는다.
   // 내가 카드를 고치면 칸반이 저장 직후 화면을 한 번 받는데(onChanged), 다음 폴링이 같은 변경을 또 알려 와
   // 같은 화면을 두 번 받던 것을 막는다(2026-12-02). 남이 고친 변경은 시각이 더 새로우므로 그대로 받는다.
@@ -71,7 +101,14 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
     handledStructure.current = signals.structure;
     const alreadySeen = Boolean(signalAt && seenAt.current && Date.parse(signalAt) <= Date.parse(seenAt.current));
     if (!structureChanged && alreadySeen) return;
-    refetchView();
+    // 남이 고친 내용 신호는 반 전체가 같은 순간 받으므로, 조금씩 흩어서 받는다(동시에 몰리면 DB가 밀린다).
+    // 처음 열 때·구조가 바뀔 때는 바로 받는다.
+    if (structureChanged) {
+      refetchView();
+      return;
+    }
+    const t = window.setTimeout(() => refetchView(), Math.random() * SIGNAL_SPREAD_MS);
+    return () => window.clearTimeout(t);
   }, [refetchView, signals.structure, mine, signalAt]);
 
   const b = view?.board;
@@ -99,7 +136,12 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
         <p className="hint">불러오는 중...</p>
       ) : !view || !b ? (
         <div className="card sb-no-access" data-testid="no-access">
-          {error && error !== '찾을 수 없어요' ? error : '이 보드를 볼 권한이 없습니다.'}
+          <p>{error && error !== '찾을 수 없어요' ? error : '이 보드를 볼 권한이 없습니다.'}</p>
+          {error && error !== '찾을 수 없어요' && (
+            <button type="button" className="sb-btn ghost" onClick={() => refetchView()}>
+              다시 불러오기
+            </button>
+          )}
         </div>
       ) : (
         <>

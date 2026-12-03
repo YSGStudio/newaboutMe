@@ -29,8 +29,16 @@ import ProjectSidebar from './ProjectSidebar';
 import BoardScreen from './BoardScreen';
 import WorkspaceSettings from './WorkspaceSettings';
 
-/** 변경 확인 주기. 위 머리 주석 참고. */
+/** 변경 확인 주기. 위 머리 주석 참고. 실제로는 화면마다 POLL_JITTER_MS 안에서 조금씩 다르게 돈다. */
 const POLL_INTERVAL_MS = 10_000;
+/**
+ * 화면마다 주기를 이만큼 안에서 무작위로 늘린다(2026-12-03).
+ * 반 전체가 같은 순간 작업장을 열면 10초마다 똑같은 박자로 요청이 몰려 DB가 밀렸다.
+ */
+const POLL_JITTER_MS = 5_000;
+/** 변경 확인이 이보다 오래 걸리거나 실패하면 서버가 바쁜 것으로 보고 POLL_BACKOFF_MS 동안 쉰다. */
+const POLL_SLOW_MS = 4_000;
+const POLL_BACKOFF_MS = 30_000;
 
 /**
  * 카드 수 요청이 실패하면 이만큼 쉬었다가 다시 센다(2026-12-02).
@@ -78,8 +86,21 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     loadTree().catch((e: Error) => setError(e.message));
   }, [loadTree]);
 
+  /** 서버가 바빠서 변경 확인을 쉬는 마감 시각(ms) */
+  const pollPauseUntil = useRef(0);
+  const [pollInterval] = useState(() => POLL_INTERVAL_MS + Math.round(Math.random() * POLL_JITTER_MS));
+
   const poll = useCallback(async () => {
-    const { events } = await api<{ events: Ev[] }>(`/projects/${projectId}/versions`);
+    if (Date.now() < pollPauseUntil.current) return;
+    const started = Date.now();
+    let events: Ev[];
+    try {
+      ({ events } = await api<{ events: Ev[] }>(`/projects/${projectId}/versions`));
+    } catch (e) {
+      pollPauseUntil.current = Date.now() + POLL_BACKOFF_MS;
+      throw e;
+    }
+    if (Date.now() - started > POLL_SLOW_MS) pollPauseUntil.current = Date.now() + POLL_BACKOFF_MS;
     const next = new Map(events.map((e) => [e.board_id, e]));
     const prev = last.current;
 
@@ -136,7 +157,7 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     pendingCounts.current.clear();
   }, [api, projectId, loadTree, tree]);
 
-  usePoll(poll, { enabled: Boolean(tree), intervalMs: POLL_INTERVAL_MS, immediate: true });
+  usePoll(poll, { enabled: Boolean(tree), intervalMs: pollInterval, immediate: true });
 
   // 프로젝트 첫 화면(home)은 첫 작업장의 카드 화면으로 바로 넘긴다. 볼 수 있는 작업장이 없을 때만 빈 안내를 그린다.
   const firstId = tree && screen.name === 'home' ? (firstAccessible(tree.nodes)?.id ?? null) : null;
@@ -150,6 +171,9 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
         <Notice type="error" message={error} />
         <button type="button" className="sb-btn ghost" onClick={() => go({ name: 'projects' })}>
           ← 프로젝트 목록
+        </button>
+        <button type="button" className="sb-btn ghost" onClick={() => loadTree().catch((e: Error) => setError(e.message))}>
+          다시 불러오기
         </button>
       </div>
     );

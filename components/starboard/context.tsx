@@ -28,6 +28,13 @@ type Sb = {
 
 const SbContext = createContext<Sb | null>(null);
 
+/** 읽기 요청 제한 시간. 평소 응답은 1초 안팎이다. */
+const READ_TIMEOUT_MS = 20_000;
+/** 쓰기 요청 제한 시간(AI 댓글 검사·첨부 처리처럼 오래 걸리는 저장이 있어 넉넉히). */
+const WRITE_TIMEOUT_MS = 45_000;
+const TIMEOUT_TEACHER = '서버 응답이 늦습니다. 잠시 후 다시 시도하십시오.';
+const TIMEOUT_STUDENT = '지금 서버가 바빠서 늦어지고 있어요. 잠시 뒤에 다시 해 볼까요?';
+
 export function useSb(): Sb {
   const value = useContext(SbContext);
   if (!value) throw new Error('SbProvider 안에서 써야 합니다.');
@@ -38,9 +45,25 @@ export function SbProvider({ kind, go, children }: { kind: 'teacher' | 'student'
   const { confirm, confirmDialog } = useConfirm();
 
   const api = useCallback(
-    <T,>(url: string, init?: RequestInit) => {
+    async <T,>(url: string, init?: RequestInit) => {
       const base = kind === 'teacher' ? teacherApi : studentApi;
-      return base<T>(`/api/starboard${url}`, { ...init, headers: { ...(init?.headers ?? {}), 'X-GP-Actor': kind } });
+      // 제한 시간: DB가 밀리면 서버가 수십 초~5분까지 붙잡아 화면이 "불러오는 중"에 멈췄다(2026-12-03).
+      // 끊고 오류를 보여 주면 화면이 다시 시도할 수 있다. 호출부가 signal을 주면 그것을 따른다.
+      const controller = init?.signal ? null : new AbortController();
+      const limit = (init?.method ?? 'GET') === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
+      const timer = controller ? setTimeout(() => controller.abort(), limit) : null;
+      try {
+        return await base<T>(`/api/starboard${url}`, {
+          ...init,
+          signal: init?.signal ?? controller?.signal,
+          headers: { ...(init?.headers ?? {}), 'X-GP-Actor': kind },
+        });
+      } catch (e) {
+        if (controller?.signal.aborted) throw new Error(kind === 'teacher' ? TIMEOUT_TEACHER : TIMEOUT_STUDENT);
+        throw e;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     },
     [kind],
   );

@@ -17,12 +17,12 @@ type ActivityRow = {
   unit: string;
   title: string;
   created_at: string;
-  classes: { name: string; teacher_id: string };
+  classes: { class_name: string; teacher_id: string };
   learning_activity_questions: QuestionRow[];
 };
 
 const ACTIVITY_COLUMNS =
-  'id, subject, unit, title, created_at, classes!inner(name, teacher_id), learning_activity_questions(sort_order, criterion_title, level_high, level_mid, level_low)';
+  'id, subject, unit, title, created_at, classes!inner(class_name, teacher_id), learning_activity_questions(sort_order, criterion_title, level_high, level_mid, level_low)';
 
 const criteriaOf = (activity: ActivityRow) =>
   [...activity.learning_activity_questions]
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
     .order('created_at', { ascending: false });
   if (error) return dbFail(error);
   const activities = ((data ?? []) as unknown as ActivityRow[])
-    .map((a) => ({ id: a.id, className: a.classes.name, subject: a.subject, unit: a.unit, title: a.title, criteria: criteriaOf(a) }))
+    .map((a) => ({ id: a.id, className: a.classes.class_name, subject: a.subject, unit: a.unit, title: a.title, criteria: criteriaOf(a) }))
     .filter((a) => a.criteria.length > 0);
   return NextResponse.json({ activities });
 }
