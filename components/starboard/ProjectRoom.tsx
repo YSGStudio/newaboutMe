@@ -54,6 +54,8 @@ const COUNTS_RETRY_MS = 60_000;
 const COUNTS_MIN_GAP_MS = 15_000;
 /** 변경 알림 방송을 듣는 동안의 안전장치 폴링 주기. 방송을 놓친 변경을 이 안에 따라잡는다. */
 const LIVE_POLL_INTERVAL_MS = 60_000;
+/** 처음 열 때 변경 시각을 함께 받았으니 이 시간 동안은 폴링을 건너뛴다(ms). */
+const OPEN_POLL_SKIP_MS = 10_000;
 
 type RoomScreen = Exclude<Screen, { name: 'projects' } | { name: 'criteria' }>;
 type Tree = { project: Project; isTeacher: boolean; nodes: TreeNode[] };
@@ -92,9 +94,24 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     return t;
   }, [api, projectId]);
 
+  /**
+   * 프로젝트를 처음 열 때: 트리·변경 시각·카드 수를 요청 한 번으로 받는다(tree 라우트 ?open=1, 2026-12-03).
+   * 변경 시각을 이미 받았으니 곧바로 도는 첫 폴링(과 방송 연결 직후 주기가 바뀌며 도는 폴링)은 건너뛴다.
+   */
+  const openProject = useCallback(async () => {
+    const t = await api<Tree & { counts: Record<string, number>; events: Ev[] }>(`/projects/${projectId}/tree?open=1`);
+    const { counts: firstCounts, events, ...rest } = t;
+    last.current = new Map(events.map((e) => [e.board_id, e]));
+    pollPauseUntil.current = Date.now() + OPEN_POLL_SKIP_MS;
+    countsAt.current = Date.now();
+    setCounts(firstCounts);
+    setTree(rest);
+    setError('');
+  }, [api, projectId]);
+
   useEffect(() => {
-    loadTree().catch((e: Error) => setError(e.message));
-  }, [loadTree]);
+    openProject().catch((e: Error) => setError(e.message));
+  }, [openProject]);
 
   /** 서버가 바빠서 변경 확인을 쉬는 마감 시각(ms) */
   const pollPauseUntil = useRef(0);
@@ -243,7 +260,7 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
         <button type="button" className="sb-btn ghost" onClick={() => go({ name: 'projects' })}>
           ← 프로젝트 목록
         </button>
-        <button type="button" className="sb-btn ghost" onClick={() => loadTree().catch((e: Error) => setError(e.message))}>
+        <button type="button" className="sb-btn ghost" onClick={() => openProject().catch((e: Error) => setError(e.message))}>
           다시 불러오기
         </button>
       </div>

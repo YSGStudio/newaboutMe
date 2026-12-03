@@ -148,6 +148,11 @@ export type BoardView = {
    * 폴링 신호가 이 시각보다 새롭지 않으면 이미 반영된 변경이라 다시 받지 않는다(BoardScreen).
    */
   content_at?: string | null;
+  /**
+   * 카드 미리보기 경로 → 서명 URL과 만료 시각(ms). 작업장 화면 라우트가 붙인다(2026-12-03).
+   * 화면은 이 주소를 기억해 두고(useSignedUrls primeSignedUrls) 서명 URL 라우트를 따로 부르지 않는다.
+   */
+  signed_urls?: Record<string, { url: string; exp: number }>;
   my_evaluation: {
     levels: Record<string, number>;
     feedback: string;

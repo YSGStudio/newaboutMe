@@ -23,25 +23,39 @@ async function teacherActor(): Promise<{ actor: Actor } | { error: NextResponse 
 }
 
 /**
- * @param readOnly 읽기(GET) 요청이면 DB 대신 10분짜리 확인증으로 확인한다(lib/student-session.ts requireStudentIdentity).
- *   쓰기 요청은 늘 DB에서 세션을 확인한다.
+ * @param usePass 참이면 DB 대신 10분짜리 확인증으로 확인한다(lib/student-session.ts requireStudentIdentity).
+ *   거짓이면 DB에서 세션을 확인한다.
  */
-async function studentActor(readOnly: boolean): Promise<{ actor: Actor } | { error: NextResponse }> {
-  const auth = readOnly ? await requireStudentIdentity() : await requireStudentSession();
+async function studentActor(usePass: boolean): Promise<{ actor: Actor } | { error: NextResponse }> {
+  const auth = usePass ? await requireStudentIdentity() : await requireStudentSession();
   if ('error' in auth) return { error: auth.error as NextResponse };
   return { actor: { kind: 'student', id: auth.student.id, name: auth.student.name, classId: auth.student.class_id } };
 }
 
+/**
+ * 별빛보드 라우트는 쓰기(카드·댓글·별점·사진)도 확인증으로 확인한다(2026-12-03 사용자 요청).
+ * 학생 20명 부하 시험에서 쓰기 요청마다 세션 표를 다시 읽는 것이 Supabase 호출을 크게 늘렸다.
+ * 대신 로그아웃은 그 브라우저에서 바로 막히지만(확인증 쿠키도 지운다), 세션을 DB에서 지운 경우는
+ * 최대 10분 뒤에 막힌다. 모둠 프로젝트 라우트는 지금처럼 쓰기마다 DB로 확인한다.
+ */
+function isStarboardRoute(req: Request): boolean {
+  try {
+    return new URL(req.url).pathname.startsWith('/api/starboard/');
+  } catch {
+    return false;
+  }
+}
+
 export async function requireActor(req: Request): Promise<{ actor: Actor } | { error: NextResponse }> {
   const wanted = req.headers.get(ACTOR_HEADER);
-  const readOnly = req.method === 'GET';
+  const usePass = req.method === 'GET' || isStarboardRoute(req);
   if (wanted === 'teacher') return teacherActor();
-  if (wanted === 'student') return studentActor(readOnly);
+  if (wanted === 'student') return studentActor(usePass);
 
   // 헤더가 없으면 있는 세션을 쓴다(화면은 항상 헤더를 보낸다).
   const teacher = await teacherActor();
   if ('actor' in teacher) return teacher;
-  const student = await studentActor(readOnly);
+  const student = await studentActor(usePass);
   return 'actor' in student ? student : teacher;
 }
 

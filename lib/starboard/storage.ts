@@ -122,3 +122,40 @@ export async function prepareStarboardDelete(
   const [a, b] = await Promise.all([cardFilePaths((own ?? []).map((c) => c.id as string)), boardFilePaths(boardIds)]);
   return [...new Set([...a, ...b])];
 }
+
+/**
+ * 서명 URL을 서버 메모리에 잠시 기억해 두고 같이 쓴다(2026-12-03).
+ *
+ * 사진 카드 한 장이 올라오면 반 전체 20명이 같은 미리보기 주소를 받는다. 예전에는 학생마다 따로
+ * 서명 URL 라우트를 불러 Storage 서명을 20번 했다. 서명 URL은 경로에만 묶이고 사람과는 상관없으므로,
+ * 그 경로를 볼 수 있는 사람(호출부가 권한을 확인한 경로만 넘긴다)에게 같은 주소를 줘도 규칙이 같다.
+ *
+ * 남은 시간이 SIGNED_URL_REUSE_MIN_MS보다 짧으면 새로 받는다 — 받은 화면이 적어도 그만큼은 쓸 수 있다.
+ * 반환값의 exp는 만료 시각(ms)이고, 화면(useSignedUrls)이 이 시각으로 다시 받을 때를 정한다.
+ */
+const SIGNED_URL_REUSE_MIN_MS = 4 * 60_000;
+const SIGNED_CACHE_MAX = 5_000;
+const signedCache = new Map<string, { url: string; exp: number }>();
+
+export type SignedUrl = { url: string; exp: number };
+
+export async function signPathsCached(paths: string[], now = Date.now()): Promise<Record<string, SignedUrl>> {
+  const out: Record<string, SignedUrl> = {};
+  const missing: string[] = [];
+  for (const p of new Set(paths.filter(Boolean))) {
+    const hit = signedCache.get(p);
+    if (hit && hit.exp - now > SIGNED_URL_REUSE_MIN_MS) out[p] = hit;
+    else missing.push(p);
+  }
+  if (missing.length) {
+    const exp = now + SIGNED_URL_SECONDS * 1000;
+    const fresh = await signPaths(missing);
+    if (signedCache.size + missing.length > SIGNED_CACHE_MAX) signedCache.clear();
+    for (const [p, url] of Object.entries(fresh)) {
+      const entry = { url, exp };
+      signedCache.set(p, entry);
+      out[p] = entry;
+    }
+  }
+  return out;
+}

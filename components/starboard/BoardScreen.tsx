@@ -13,10 +13,17 @@ import type { BoardView, Project, TreeNode } from '@/lib/starboard/types';
 import { json, useSb } from './context';
 import type { RoomSignals } from './ProjectRoom';
 import Kanban from './Kanban';
+import { primeSignedUrls } from './attachments/useSignedUrls';
 import StudentStatusOverlay from './StudentStatusOverlay';
 
-/** 남이 고친 내용 신호를 받을 때 흩어 받는 최대 지연(ms). 아래 신호 effect 참고. */
-const SIGNAL_SPREAD_MS = 3_000;
+/**
+ * 남이 고친 내용 신호를 모아 받는 시간(ms): 첫 신호부터 5~10초 뒤에 한 번만 받는다(2026-12-03).
+ * 학생 20명 부하 시험에서 카드 한 장(사진 포함)이 신호 2~3개를 내고, 신호마다 반 전체가 화면을 다시 받아
+ * 초당 16건쯤에서 Supabase 앞단이 멈췄다. 모아 받으면 연달아 바뀌어도 학생마다 한 번이다.
+ * 내 카드는 낙관적 업데이트로 바로 보이고, 친구 카드만 몇 초 늦게 보인다.
+ */
+const SIGNAL_GATHER_MIN_MS = 5_000;
+const SIGNAL_GATHER_SPREAD_MS = 5_000;
 
 type Props = {
   project: Project;
@@ -48,6 +55,7 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
   const fetchView = useCallback(async () => {
     try {
       const r = await api<{ view: BoardView }>(`/boards/${boardId}?rubric=1`);
+      primeSignedUrls(r.view.signed_urls);
       seenAt.current = r.view.content_at ?? null;
       setView(r.view);
       viewCache?.set(boardId, r.view);
@@ -96,19 +104,33 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
   const mine = signals.content[boardId] ?? 0;
   const signalAt = signals.contentAt[boardId];
   const handledStructure = useRef<number | null>(null);
+  /** 모아 받는 중인 타이머와, 그동안 온 가장 새 신호 시각 */
+  const gatherTimer = useRef<number | null>(null);
+  const latestSignalAt = useRef<string | undefined>(signalAt);
+  latestSignalAt.current = signalAt;
+  useEffect(() => () => {
+    if (gatherTimer.current) window.clearTimeout(gatherTimer.current);
+  }, []);
   useEffect(() => {
     const structureChanged = handledStructure.current !== signals.structure;
     handledStructure.current = signals.structure;
     const alreadySeen = Boolean(signalAt && seenAt.current && Date.parse(signalAt) <= Date.parse(seenAt.current));
     if (!structureChanged && alreadySeen) return;
-    // 남이 고친 내용 신호는 반 전체가 같은 순간 받으므로, 조금씩 흩어서 받는다(동시에 몰리면 DB가 밀린다).
     // 처음 열 때·구조가 바뀔 때는 바로 받는다.
     if (structureChanged) {
       refetchView();
       return;
     }
-    const t = window.setTimeout(() => refetchView(), Math.random() * SIGNAL_SPREAD_MS);
-    return () => window.clearTimeout(t);
+    // 남이 고친 내용 신호는 모아서 한 번만 받는다(위 SIGNAL_GATHER_MIN_MS 주석). 이미 모으는 중이면 그 타이머가 함께 받는다.
+    // 새 신호가 와도 타이머를 다시 시작하지 않는다 — 계속 바뀌는 수업 중에도 최대 10초 안에는 받는다.
+    if (gatherTimer.current) return;
+    gatherTimer.current = window.setTimeout(() => {
+      gatherTimer.current = null;
+      const at = latestSignalAt.current;
+      // 그사이 내 저장 뒤 다시 받기(onChanged)가 이미 이 변경까지 받았으면 건너뛴다
+      if (at && seenAt.current && Date.parse(at) <= Date.parse(seenAt.current)) return;
+      refetchView();
+    }, SIGNAL_GATHER_MIN_MS + Math.random() * SIGNAL_GATHER_SPREAD_MS);
   }, [refetchView, signals.structure, mine, signalAt]);
 
   const b = view?.board;

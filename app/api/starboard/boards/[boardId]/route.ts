@@ -7,7 +7,7 @@ import type { BoardView } from '@/lib/starboard/types';
 import { cleanBoardTitle } from '@/lib/starboard/inputs';
 import { dbFail, jsonError, notFoundResponse, readJson } from '@/lib/starboard/http';
 import { isUuid } from '@/lib/group-project/http';
-import { boardFilePaths, descendantBoardIds, removeStoragePaths } from '@/lib/starboard/storage';
+import { boardFilePaths, descendantBoardIds, removeStoragePaths, signPathsCached } from '@/lib/starboard/storage';
 
 type Params = { params: { boardId: string } };
 
@@ -31,7 +31,12 @@ export async function GET(req: Request, { params }: Params) {
   });
   if (error) return dbFail(error);
   if (!data) return notFoundResponse();
-  return NextResponse.json({ view: data as BoardView });
+  const view = data as BoardView;
+  // 카드 미리보기(썸네일) 주소를 함께 준다. 화면에 들어 있는 경로 = 이 사람이 볼 수 있는 경로(가리기 적용)라
+  // 서명 URL 라우트를 따로 부르지 않아도 같은 규칙이다. 실패하면 빼고 보낸다(화면이 따로 받는다).
+  const thumbs = view.cards.flatMap((c) => c.attachments.flatMap((a) => (a.thumb_path ? [a.thumb_path] : [])));
+  if (thumbs.length) view.signed_urls = await signPathsCached(thumbs);
+  return NextResponse.json({ view });
 }
 
 const HIDE = ['off', 'hidden', 'count', 'anonymous'];

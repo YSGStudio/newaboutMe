@@ -11,6 +11,19 @@ import { json, useSb } from '../context';
 const TTL_MS = 600_000;
 const cache = new Map<string, { url: string; exp: number }>();
 
+/**
+ * 작업장 화면 응답에 함께 온 서명 URL(view.signed_urls)을 기억해 둔다(2026-12-03).
+ * 칸반 미리보기는 이걸로 채워져서 서명 URL 라우트를 부르지 않는다. 서버 시각 기준 만료지만,
+ * 아래 훅은 만료 1분 전부터 다시 받으므로 시계가 조금 어긋나도 깨진 사진은 잠깐뿐이다.
+ */
+export function primeSignedUrls(urls: Record<string, { url: string; exp: number }> | undefined) {
+  if (!urls) return;
+  for (const [p, v] of Object.entries(urls)) {
+    const old = cache.get(p);
+    if (!old || old.exp < v.exp) cache.set(p, v);
+  }
+}
+
 export function useSignedUrls(boardId: string, paths: string[]): Record<string, string> {
   const { api } = useSb();
   const key = [...new Set(paths)].sort().join('|');
