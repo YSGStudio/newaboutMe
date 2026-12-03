@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { requireActor } from '@/lib/group-project/actor';
+import { requireActor } from '@/lib/starboard/actor';
 import { requireColumnTeacher } from '@/lib/starboard/access';
 import { logActivities } from '@/lib/starboard/activity';
 import { cleanColumnName, isColor } from '@/lib/starboard/inputs';

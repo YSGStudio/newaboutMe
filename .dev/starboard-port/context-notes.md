@@ -5,9 +5,8 @@
 - 원본: `/Users/yangseung-geun/ReactProject/classboard` (원격 `YSGStudio/classboard`, 기준 커밋 `8c09fd9` (2026-11-25 T0에서 커밋·푸시. `public/` 참고 스크린샷 4장은 개인정보·타사 화면이라 커밋하지 않음))
 - 대상: `/Users/yangseung-geun/ReactProject/aboutMe` (별빛로그, starlog.kr)
 - 사용자 지시(2026-11-25): 별빛로그 앱에 기능으로 합치고 이름은 "별빛보드". 학생은 별빛로그 계정, 데이터는 새로 시작, 전체 기능, 교사·학생 탭, 끝나면 원본 폴더 삭제.
-- 구조가 충돌하면 aboutMe를 따른다(모둠 프로젝트 이식과 같은 원칙).
+- 구조가 충돌하면 aboutMe를 따른다.
 - 구현 전에 `aboutMe/CLAUDE.md`, `aboutMe/design.md`를 먼저 읽는다. 클래스보드의 `AGENTS.md`(Next 16 안내)는 대상에 적용되지 않는다.
-- **선례**: `.dev/group-project-port/` (WorkTogether → 모둠 프로젝트). 같은 문제(Next 16·Tailwind·Supabase Auth 학생 → aboutMe)를 이미 풀었다. 막히면 그 PRD·context-notes와 `lib/group-project/`, `app/api/group-projects/`, `components/group-project/`를 먼저 본다.
 
 ## 원본 PRD는 낡았다 — 코드를 기준으로
 
@@ -43,7 +42,7 @@
 |---|---|
 | `src/lib/{hiding,columns,card-fields,criteria,peer,tree,datetime,board-counts}.ts` | `lib/starboard/` 같은 이름 |
 | `src/lib/link-preview.ts`, `src/lib/net/ip.ts` | `lib/starboard/link-preview.ts`, `lib/starboard/net-ip.ts` |
-| `src/lib/storage-cleanup.ts` | `lib/starboard/storage.ts` (`lib/group-project/storage.ts` 모양) |
+| `src/lib/storage-cleanup.ts` | `lib/starboard/storage.ts` |
 | `src/lib/types.ts` | `lib/starboard/types.ts` (Profile → teacher/student 작성자 쌍) |
 | SQL `student_access`, `can_*`, `board_locked`, `column_hide_mode` | `lib/starboard/permissions.ts` (순수 함수) + `access.ts` |
 | SQL `get_board_view`, `get_board_tree`, `get_board_student_summary`, `get_card_activities`, `get_review_summary`, `create_personal_boards`, `save_peer_review` | `sb_` 이름, 행위자 인자, service_role 전용 |
@@ -65,13 +64,12 @@
 - 새 테이블은 같은 마이그레이션에서 RLS를 켜고 정책을 두지 않는다. 이유를 주석으로 남긴다.
 - 라우트 params는 동기 객체다: `{ params }: { params: { id: string } }`.
 - 인증: `requireTeacher()` → `{ teacher }` 또는 `{ error }`, `requireStudentSession()` → `auth.student`(`id, name, student_number, class_id, classes`). 교사·학급 확인은 `requireTeacherClass`, `requireTeacherStudent`(`lib/auth.ts`).
-- Actor 어댑터는 이미 있다: `lib/group-project/actor.ts` (`X-GP-Actor` 헤더). 복제하지 말고 공용화한다.
+- Actor 어댑터는 `lib/starboard/actor.ts`에 있다.
 - 학급 컬럼은 `class_name`, `class_code`. 학생은 `student_number`, `unique (class_id, name)`.
 - 화면 호출은 `lib/api-client.ts`의 `createApiClient`. 폴링은 `lib/use-poll.ts`(뒤 탭·busy·겹침 방지 내장).
-- 탭 등록 위치: 교사 `app/teacher/page.tsx`의 `activeTab` 유니온(약 120행)과 탭 항목(약 1416행), 렌더 분기(약 1660행). 학생 `app/student/page.tsx` 239·1229·1645행 근처. 모둠 프로젝트(`groupProject`)를 따라 한다.
-- 삭제 경로는 이미 `prepareGroupProjectsDelete` / `removeStoragePaths`를 쓴다: `app/api/classes/[id]/route.ts`, `app/api/auth/teacher/delete-account/route.ts`, `app/api/admin/reset-year/route.ts`. 학생 삭제는 `app/api/students/[id]`.
-- 버킷은 마이그레이션이 아니라 수동으로 만든다(`learning-files`, `group-project-files` 전례). 서명 URL 600초.
-- Vercel 요청 본문 4.5MB 제한 때문에 라우트 경유 업로드는 4MB가 한계다(`lib/image-upload.ts`, `lib/group-project/upload.ts`). D1 기본값은 서명 업로드 URL.
+- 탭 등록 위치: 교사 `app/teacher/page.tsx`의 `activeTab` 유니온(약 120행)과 탭 항목(약 1416행), 렌더 분기(약 1660행). 학생 `app/student/page.tsx` 239·1229·1645행 근처.
+- 버킷은 마이그레이션이 아니라 수동으로 만든다(`learning-files` 전례). 서명 URL 600초.
+- Vercel 요청 본문 4.5MB 제한 때문에 라우트 경유 업로드는 4MB가 한계다(`lib/image-upload.ts`). D1 기본값은 서명 업로드 URL.
 - 전역 `button`은 `width: 100%`. 인라인 버튼은 `width: auto`. 상태 클래스 `.is-`, CSS `/* ── 섹션명 ── */` 배너, 컴포넌트 한국어 JSDoc, 장식 애니메이션 `prefers-reduced-motion`, 이모지 `aria-hidden`. 새 클래스 접두사 `.sb-`.
 - 마이그레이션 이름 `YYYYMMDD_이름.sql`, 되돌리기 `_down.sql`.
 - 스테이징 없음: `.env.local`·Supabase MCP·로컬 dev가 모두 운영 DB. DB 쓰기 검증은 먼저 묻는다. `npm run build`는 복사본에서 가짜 env로.
@@ -115,7 +113,7 @@
 
 ## 서버(T3~T9) 완료 상태 (2026-11-25)
 
-- 공용 모듈은 복제하지 않고 그대로 가져다 쓴다: `lib/group-project/actor.ts`(`requireActor`, 헤더 `x-gp-actor`), `lib/group-project/http.ts`(`jsonError`, `notFoundResponse`, `forbiddenResponse`, `isUuid`). `lib/starboard/http.ts`가 다시 내보내고 `readJson`·`dbFail`을 더한다.
+- 별빛보드 라우트는 `lib/starboard/actor.ts`에서 교사와 학생을 식별하고 `lib/starboard/http.ts`의 응답·입력 도우미를 쓴다.
 - `lib/starboard/`: `access.ts`(loadProject/requireProjectTeacher/loadBoard/requireBoardTeacher/loadCard/requireCardWriter/requireColumnTeacher/requireTeacherActor, `who()`, `authorColumns()`), `activity.ts`(라우트 활동 기록), `inputs.ts`(원본 clean 규칙), `storage.ts`(버킷 `starboard-files`, 600초, `prepareStarboardDelete`), `upload.ts`(10MB/20MB, 경로 검사), `link-cache.ts`, `students.ts`(새 학생 자동 개인 보드), `errors.ts`, `types.ts`, 원본 순수 모듈.
 - `friendlyDbError`는 원본과 달리 알아보지 못한 오류의 원문을 숨기고 일반 문구 + 500을 준다(별빛로그 보안 원칙).
 - 라우트 33개는 `app/api/starboard/**`에 있다(PRD 표 + `boards/[boardId]/signed-urls`, `boards/[boardId]/settings-data`).
@@ -135,7 +133,7 @@
 
 - D6: 레이아웃·버튼·문구는 원본 그대로 두고 색·글꼴·그림자는 design.md 토큰을 쓴다. 섹션 파스텔 8색(`COLUMN_PALETTE`)만 새 색으로 design.md에 추가한다(사용자가 이 선택지로 승인).
 - 탭 키: 교사 `starBoard`, 학생 `starBoard`. 라벨 "별빛보드". 아이콘은 design.md에서 고른다.
-- 화면 API 호출: 교사 `api`, 학생 `studentApi`(`lib/api-client.ts`). 헤더 `x-gp-actor: teacher|student`를 붙인다.
+- 화면 API 호출: 교사 `api`, 학생 `studentApi`(`lib/api-client.ts`). 헤더 `x-starboard-actor: teacher|student`를 붙인다.
 
 ## 화면(T10~T15) 코드 완료 (2026-11-25) — 브라우저 검증 전
 

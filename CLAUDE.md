@@ -82,7 +82,7 @@ INSERT는 `WITH CHECK`만, DELETE는 `USING`만 갖는다.
 
 **6. students와 classes를 함께 FK로 가리키는 테이블은 두 FK 열을 PK에 같이 넣지 않는다.**
 
-PostgREST가 그 테이블을 students↔classes 다대다 중간 테이블로 보고, 앱 곳곳의 `students(... classes(...))` 임베드가 PGRST201(관계가 둘)로 실패한다. 2026-11-29 `weekly_growth_feedback`이 이 모양이라 학생 세션 확인이 깨져 모든 학생 API가 401이 됐다(`20261129_weekly_growth_feedback_drop_class_fk.sql`로 class_id FK를 빼서 수정). 새 테이블을 만든 뒤에는 `lib/student-session.ts`의 세션 조회 select를 한 번 돌려 본다.
+PostgREST가 한 테이블을 students↔classes 다대다 중간 테이블로 오인하면 `students(... classes(...))` 임베드가 PGRST201로 실패할 수 있다. 새 테이블을 만든 뒤에는 `lib/student-session.ts`의 세션 조회 select를 한 번 돌려 본다.
 
 **5. 마이그레이션에 RLS enabled와 policy SQL이 같이 들어갔는지 확인한다.**
 
@@ -168,7 +168,7 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 | 파일 | 동작 |
 |---|---|
 | `app/teacher/page.tsx` | `evalFeedbackVisible = canSeeEvalFeedback(teacherRole)`. 거짓이면 `평가피드백` 탭이 `items`에서 빠지고 렌더링도 막힘, `activeTab`이 `eval`이면 `dashboard`로 되돌림 |
-| `app/student/page.tsx` | 서버가 내려준 `evalFeedbackEnabled`. 거짓이면 `포트폴리오` 탭이 `items`에서 빠지고 렌더링도 막힘, `activeTab`이 `eval`이면 `voyage`로 되돌림 |
+| `app/student/page.tsx` | 서버가 내려준 `evalFeedbackEnabled`. 거짓이면 `포트폴리오` 탭이 `items`에서 빠지고 렌더링도 막힘, `activeTab`이 `eval`이면 `emotion`으로 되돌림 |
 | `components/teacher/StatsDashboard.tsx` | 성장리포트에서 평가 현황 섹션·타일을 뺐다(2026-11-29 사용자 요청). `/api/eval/**`를 부르지 않고 `showEval` prop도 없다 |
 | `lib/eval-access.ts` | 라우트용 가드 — `denyEvalTeacher(teacher)` · `denyEvalStudent(classes.teacher_id)` |
 | `app/api/eval/**` | 모든 라우트가 인증 직후 위 가드로 403을 돌려줌 |
@@ -202,25 +202,10 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 
 `STARBOARD_CARD_LABELS_DUE_ENABLED = false` (`lib/features.ts`). 카드 수정 화면의 라벨·마감일 칸과 카드 위 라벨 칩·마감 표시만 감췄고, `sb_cards.labels`·`due_date` 컬럼·저장된 값·API는 그대로입니다. 카드를 저장할 때도 기존 값을 다시 보내므로 지워지지 않습니다. 되돌리려면 `true`로 바꿉니다.
 
-### 성장로그 주간 목표 — 화면에서만 내림
+### 성장로그 제거 범위
 
-`GROWTH_GOALS_ENABLED = false` (`lib/features.ts`, 2026-11-29 사용자 요청: 성찰 기능에만 집중). 학생 화면의 이번 주 목표 칸·목표 정하기·성찰 2단계(목표 돌아보기)·4단계(다음 주 목표)를 감춰 성찰은 "행동 돌아보기 → 성찰일기" 2단계이고, 목표 없이 바로 시작한다(첫 성찰 저장에서 그 주 행이 생김). 교사 탭의 목표 칸·목표 설정 인원, 대시보드의 목표 설정 막대, 문항 창의 목표 문장 칸도 감췄다. `weekly_goals`·`goal_text`·목표 API는 그대로다. 되돌리려면 `true`로 바꾼다.
+성장로그 학생·교사 UI, 앱 API, 집계 및 AI 성장리포트 입력 연결은 제거했다. 기존 데이터베이스 구조·기록·마이그레이션은 사용자 승인 없이 변경하지 않았으며, 별도 기능인 AI 성장리포트 자체는 유지한다.
 
 ### 다른 기능을 내릴 때도 같은 방식으로
 
 지우지 않고 화면에서만 내리고 싶으면 `lib/features.ts`에 플래그를 추가하고, **왜 내렸는지와 되돌리는 방법을 주석으로 함께 남깁니다.** 플래그 없이 코드를 주석 처리하거나 지우지 않습니다.
-
-## 이번 주 성장로그 (주간 성장, 2026-11-29)
-
-PRD: `.dev/thisweek/`. 학생 탭 "성장로그"(`components/growth/*`), 라우트 `app/api/growth/**`(학생) · `app/api/teacher/growth-behaviors/**`(교사), 로직 `lib/growth/*`.
-
-- **학급 스위치 `classes.growth_enabled`(기본 꺼짐)** — 교사가 학급설정 > 성장로그에서 켜야 학생 탭이 보인다. 학생 라우트는 `requireGrowthStudent()`가 꺼진 학급을 403으로 막는다.
-- **행동 문항은 학급별** — `growth_behaviors.class_id IS NULL` 20행이 기본 틀, 학급이 처음 쓰일 때 학급 몫으로 복사(`template_id`). 교사는 학급 몫만 켜고/끄고/고치고/추가한다. 지우기는 `archived_at`(행은 남김 — 지난 응답이 가리킨다). 기본 틀은 화면에서 못 고친다.
-- **새 테이블 6개는 모두 RLS deny-all**(정책 없음). PRD는 학생 RLS를 가정했지만 학생은 `auth.uid()`가 NULL이라 라우트가 소유를 확인한다.
-- 주차·잠금 규칙은 `lib/growth/week.ts` 한 곳(이번 주 + 지난주 미완료는 다음 주 월요일까지).
-- 미응답은 `weekly_behavior_responses` 행 없음(`rarely`와 다름). 2단계 그래프가 이 구분을 쓴다.
-- 학생 행동 체크는 영역 탭(Tabs)으로 넘기며 고르고, 선택지에 점수(🌟3 · 🙂2 · 🌱1 · ➖없음)와 영역별 "내 점수"(평균)가 보인다 — PRD R29(학생에게 점수 비노출)를 2026-11-29 사용자 요청으로 바꿨다. 다른 학생 점수·순위는 학생 화면에 내보내지 않는다.
-- 교사 탭 "성장로그"(`components/teacher/GrowthClassBoard.tsx`, `GET /api/teacher/growth/[classId]?week=`)에서 학생별 체크·점수(3점 만점)를 본다.
-- 대시보드(`lib/class-dashboard-data.ts`)는 켠 학급에서만 "살펴볼 학생"에 `growth_low`(최근 자기평가 평균 ≤ 1.5)·`growth_missing`(지난주 성찰을 시작하고 못 끝냄)을, 참여 현황에 이번 주 성찰 완료율(주간 목표를 켜면 목표 설정률도)을 더한다. 기준은 `lib/growth/insights.ts`의 `GROWTH_WATCH_RULES` 한 곳.
-- **성장리포트·AI 반영** — 성장리포트 상세 창·PDF에 "🌱 성장로그" 섹션(기간 참여·완료 주, 평균, 주차별 점수·성찰일기). 집계는 `lib/growth/report.ts`의 `buildStudentGrowthLog` 한 곳이고, 교사 라우트 `GET /api/teacher/growth/student/[studentId]?period=`와 AI 입력(`lib/ai/growthReportData.ts`)이 같이 쓴다. AI 성장 리포트는 ② 지금의 모습에 `growthLogInsight`를 내고 `ai_growth_reports.growth_log_insight`에 저장한다(마이그레이션 `20261129_ai_growth_reports_growth_log.sql`). 성장로그 점수는 자기평가라 프롬프트가 단정하지 않게 지시한다.
-- **주간 피드백** — 교사 성장로그 탭의 학생 카드에서 그 주 피드백을 쓰고 고친다(`PUT /api/teacher/growth/student/[studentId]/feedback/[weekStart]`, 담당 학생·성장로그를 켠 학급·이번 주까지만). `weekly_growth_feedback`(학생·학급·주차당 1건, RLS deny-all)에 저장하고, 학생은 첫 화면(이번 주·지난주)과 기록 상세에서 읽기만 한다. 학생이 기록을 안 남긴 주에도 쓸 수 있다.

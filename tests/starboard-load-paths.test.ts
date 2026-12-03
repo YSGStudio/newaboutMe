@@ -1,6 +1,6 @@
 /**
  * 별빛보드 호출 수 줄이기(2026-12-03)
- *   - 별빛보드 라우트는 학생 쓰기도 확인증으로 확인한다(모둠 프로젝트 쓰기는 DB 확인 그대로)
+ *   - 별빛보드 라우트는 학생 쓰기도 확인증으로 확인한다
  *   - 미리보기 서명 URL을 서버가 기억해 두고 같이 쓴다
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,13 +22,13 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: { storage: { from: () => ({ createSignedUrls: h.sign }) }, rpc: h.rpc },
 }));
 
-import { requireActor } from '@/lib/group-project/actor';
+import { requireActor } from '@/lib/starboard/actor';
 import { signPathsCached } from '@/lib/starboard/storage';
 import { loadBoard, loadCard } from '@/lib/starboard/access';
 
 const student = { student: { id: 's1', name: '학생', class_id: 'c1' } };
 const req = (path: string, method: string) =>
-  new Request(`https://www.starlog.kr${path}`, { method, headers: { 'x-gp-actor': 'student' } });
+  new Request(`https://www.starlog.kr${path}`, { method, headers: { 'x-starboard-actor': 'student' } });
 
 describe('requireActor — 학생 확인 방법', () => {
   beforeEach(() => {
@@ -43,14 +43,8 @@ describe('requireActor — 학생 확인 방법', () => {
     expect(h.session).not.toHaveBeenCalled();
   });
 
-  it('모둠 프로젝트 쓰기는 지금처럼 DB에서 확인한다', async () => {
-    await requireActor(req('/api/group-projects/rooms/r', 'POST'));
-    expect(h.session).toHaveBeenCalledTimes(1);
-    expect(h.identity).not.toHaveBeenCalled();
-  });
-
-  it('읽기(GET)는 어디서나 확인증', async () => {
-    await requireActor(req('/api/group-projects/rooms/r', 'GET'));
+  it('읽기(GET)도 확인증', async () => {
+    await requireActor(req('/api/starboard/projects/p', 'GET'));
     expect(h.identity).toHaveBeenCalledTimes(1);
   });
 

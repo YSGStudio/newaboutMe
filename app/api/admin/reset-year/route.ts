@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { requireTeacher } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logAdminAction } from '@/lib/adminSettings';
-import { prepareGroupProjectsDelete, removeStoragePaths } from '@/lib/group-project/storage';
+import { prepareGroupProjectsDelete, removeStoragePaths } from '@/lib/retired-project-cleanup';
 
 // 전체 데이터 초기화 수동 실행 (관리자 전용)
 // 관리자가 확인 문구를 입력해 즉시 전체 학급을 초기화한다. 자동 삭제 정책은 없다.

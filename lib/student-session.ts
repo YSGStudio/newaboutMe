@@ -62,7 +62,7 @@ export async function requireStudentSession() {
   const { data: session, error } = await supabaseAdmin
     .from('student_sessions')
     .select(
-      'id,expires_at,students(id,name,student_number,class_id,classes(id,class_name,class_code,letters_enabled,growth_enabled,teacher_id))'
+      'id,expires_at,students(id,name,student_number,class_id,classes(id,class_name,class_code,letters_enabled,teacher_id))'
     )
     .eq('token_hash', tokenHash)
     .maybeSingle<SessionJoinRow>();
@@ -109,8 +109,6 @@ type SessionJoinRow = {
       class_name: string;
       class_code: string;
       letters_enabled: boolean | null;
-      /** 이번 주 성장로그 학급 스위치(기본 꺼짐). lib/growth/server.ts의 requireGrowthStudent가 본다. */
-      growth_enabled: boolean | null;
       teacher_id: string;
     } | null;
   } | null;
@@ -173,7 +171,7 @@ export function readStudentPass(pass: string | undefined, tokenHash: string, now
  * - 세션 쿠키 해시와 짝을 지어, 로그아웃하거나 다른 학생으로 로그인하면 바로 무효가 된다.
  * - 교사가 세션을 지우거나 학생을 지운 것은 최대 10분 늦게 반영된다(읽기만). 쓰기 요청은 쓰지 말 것 —
  *   쓰기는 늘 requireStudentSession으로 DB에서 확인한다.
- * - 학급 설정(별빛메일·성장로그 스위치 등)은 담지 않는다. 그런 값이 필요한 라우트는 requireStudentSession을 쓴다.
+ * - 학급 설정(별빛메일 스위치 등)은 담지 않는다. 그런 값이 필요한 라우트는 requireStudentSession을 쓴다.
  */
 export async function requireStudentIdentity(): Promise<{ student: StudentIdentity } | { error: NextResponse }> {
   const cookieStore = await cookies();

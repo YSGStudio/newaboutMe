@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { requireActor } from '@/lib/group-project/actor';
+import { requireActor } from '@/lib/starboard/actor';
 import { requireBoardTeacher, who } from '@/lib/starboard/access';
 import { cleanEvaluationLevels } from '@/lib/starboard/inputs';
 import { dbFail, isUuid, jsonError, notFoundResponse, readJson } from '@/lib/starboard/http';

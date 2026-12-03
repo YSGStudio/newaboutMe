@@ -63,17 +63,15 @@
 --radius-xs:  8px;
 ```
 
-큰 몰입형 블록은 토큰을 넘어 더 둥글게 갑니다: 사이드바 `22px`, 감정 선택 카드 `18~22px`, 우주여행 히어로 `26px`, 퀘스트 카드 `20px`. 배지·게이지는 `999px`(pill).
+큰 몰입형 블록은 토큰을 넘어 더 둥글게 갑니다: 사이드바 `22px`, 감정 선택 카드 `18~22px`, 퀘스트 카드 `20px`. 배지는 `999px`(pill).
 
 ### 2.4 확장 팔레트 (토큰 밖, 도메인 전용)
 
 | 용도 | 값 |
 |---|---|
 | 딥스페이스 그라디언트 (사이드바) | `#15105f → #25127e → #40129b` (168deg) |
-| 딥스페이스 그라디언트 (우주여행 히어로) | `#0f0c45 → #24126f → #40148f` (145deg) |
 | 딥스페이스 그라디언트 (로그인 일러스트) | `#30246d → #504294 → #7466b7` (155deg) |
 | 별빛 금색 (텍스트/아이콘) | `#ffe47b` `#ffe68b` `#ffec9c` `#c98208`(진한 대비용) |
-| 연료/시안 (우주여행) | `#4fd1e5` `#087d91` `#e7fbff` |
 | 종이 크림 (피드·클래스메일) | `#fffdf5` `#fff7d8` / 테두리 `#e8dcb9` |
 | 배움성찰 "평가 대기" 상태 (`STATUS_COLOR.grading`) | 배경 `#fef9c3` / 테두리 `#fde68a` / 텍스트 `#a16207` |
 | 배움성찰 "작성 중" 카드 (`IN_PROGRESS_COLOR`, 미제출이지만 쓰기 시작함) | 배경 `#f5f3ff` / 테두리 `#c4b5fd` / 텍스트 `#6d28d9` |
@@ -100,16 +98,6 @@
 | 사회적 감정 | 친구 때문에 복잡해요 | 🫧 | `#14b8a6` | `#eafbf7` |
 
 > 새 감정 카테고리를 추가할 땐 **accent(진한 채도) + soft(거의 흰색에 가까운 틴트)** 한 쌍을 반드시 함께 정의합니다.
-
-**재사용: 성장로그 영역 색** (`CATEGORY_VISUAL`, `lib/growth/types.ts`, 2026-11-29 승인) — 새 색을 만들지 않고 위 팔레트에서 5쌍을 빌려 씁니다. 카드에 `--growth-accent` / `--growth-soft`로 주입합니다.
-
-| 영역 | 아이콘 | 빌려 온 감정 색 |
-|---|---|---|
-| 학습과 참여 | 📚 | 기쁨/활력 `#f59e0b` / `#fff7d6` |
-| 자기관리와 책임 | 🗓️ | 불안/긴장 `#8b5cf6` / `#f3efff` |
-| 소통과 협력 | 🤝 | 사회적 감정 `#14b8a6` / `#eafbf7` |
-| 성장과 도전 | 🚀 | 슬픔/무기력 `#3b82f6` / `#edf6ff` |
-| 마음과 생활 | 💗 | 애정/유대 `#ec4899` / `#fff0f6` |
 
 ---
 
@@ -339,24 +327,7 @@ input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99,102,24
 - 헤더(날짜·요일 / 감정 이모지·학생용 문구·감정 이름) → 본문 → 푸터("오늘의 마음을 별빛으로 남겼어요")
 - `prefers-reduced-motion: reduce`에서는 hover 이동과 transition을 끕니다
 
-### 6.2 우주여행 (스타 보이저)
-
-학생 게이미피케이션의 중심. **딥스페이스 히어로 + 밝은 카드**의 대비 구조.
-- `.voyage-topbar` — 3열 그리드(뒤로 / 타이틀 / 연료 pill). 연료 pill은 시안 `#e7fbff / #087d91`
-- `.voyage-hero` — 260px 딥스페이스 그라디언트, 좌측 116px 로켓 이모지(`voyage-float` 애니메이션), 우측 카피. 티어가 오르면 `drop-shadow` 광량이 시안 → 금색으로 상승
-- `.voyage-route` — 별 정거장 목록. 미도달은 `opacity:.35 + grayscale(1)`, `.reached`는 금색 테두리+글로우, `.current`는 시안 아웃라인 + `scale(1.1)`
-- `.voyage-gauge` — 13px 트랙, 채움은 `시안→인디고→금색` 3색 그라디언트, 끝에 로켓 이모지가 매달림
-- `.voyage-mission` — 3열(감정 기록 · 성찰일기 · 별빛메일). 미완료는 점선 테두리 회색, `.done`은 실선 + 민트 배경
-- `.voyage-quest-card` — 4열 그리드 링크 카드(아이콘 / 카피 / 게이지 / 화살표)
-- `.voyage-crew-card` — **우리 반 항해 지도**(`components/student/ClassVoyageMap.tsx`). 친구들의 우주선 위치를 한 줄에 한 명씩 보여주고, **연료 숫자는 그리지 않습니다**(서버도 위치값만 내려줌). 교사가 학급설정 > 별빛여행에서 끄면 카드가 사라집니다
-  - `.voyage-crew-row` — `76px 이름 / 항로` 2열. 줄 순서는 번호 순(순위표처럼 보이지 않게)
-  - `.voyage-crew-head` — 맨 위 정거장 줄. 지구(🌏) + 별 10개를 항로와 같은 가로 비율로 배치(`.voyage-crew-stop`, 26px 원은 `.voyage-star-stop` 색 재사용)
-  - `.voyage-crew-lane` — 8px 간격 라일락(`#ddd6fe`) 점선 항로. 양 끝 우주선이 잘리지 않게 좌우 14px 들임
-  - `.voyage-crew-ship` — 🚀를 45° 돌려 오른쪽을 향하게, `left: 위치%`로 놓음. `left` 전환 `.4s`
-  - `.is-me` — 내 줄. `.voyage-star-stop.reached`의 금색(`#f5d46f` / `#fff9de` + 글로우)을 재사용하고 이름 옆에 "나" pill, 우주선을 키워 금색 drop-shadow
-  - 560px 이하: 이름 열 56px, 정거장 이름 숨김, 아이콘·우주선 축소. `prefers-reduced-motion`에서 전환 끔
-
-### 6.3 마음 피드 — "종이 쪽지"
+### 6.2 마음 피드 — "종이 쪽지"
 
 ```css
 .feed-post {
@@ -379,28 +350,13 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 - 검색 중에는 모든 대화를 펼치고 걸린 편지를 `.is-match`(금색 테두리 + 3px 금색 링)로 강조
 - 새 편지 표시는 `.letter-thread-new`(`--primary-soft` / `--primary` pill)
 
-### 6.3.2 모둠 프로젝트 — 흐름도(간트형 타임라인)
-
-`components/group-project/Timeline.tsx` · 좌표 계산은 `lib/group-project/timeline.ts`. 외부 간트 라이브러리 없이 절대 위치로 그립니다. 모둠 프로젝트의 다른 화면은 `.card`·`.badge`·`Tabs` 등 기존 패턴만 쓰고, CSS는 `.gp-` 접두사로 `globals.css`의 "모둠 프로젝트" 섹션에 있습니다.
-- `.gp-timeline-scroll` — 표 안쪽만 가로 스크롤. 폭은 `왼쪽 라벨 144px + max(480px, 날짜 수 × 26px)`이고 페이지는 넓어지지 않습니다
-- `.gp-timeline-head` / `.gp-timeline-axis` — 맨 위 날짜 눈금(최대 10개, `left: %`)
-- `.gp-timeline-section` — 모둠 방의 "방 공통 / 1모둠 …" 구역 줄. `--primary-soft` 배경
-- `button.gp-bar` — 시작일~마감일 막대. `left`·`width`만 인라인 %로 주고 색은 상태 클래스로 정합니다: `.is-todo` `--muted` · `.is-doing` `--primary` · `.is-done` `--ok`. 막대 글자는 담당자 이름, 누르면 할 일 상세로 갑니다
-- `.is-overdue` — 기한 지남. `--danger` 2px 외곽선(색에만 의존하지 않도록 `title`과 범례에 문구를 함께 둠)
-- `.gp-timeline-today` — 오늘 세로선. `--danger`, 그날의 가운데 위치
-- "날짜 미정" — 날짜 없는 할 일은 표 아래 `button.gp-pill` 목록으로 모읍니다
-- 연한 상태 배경은 새 색을 만들지 않고 `color-mix(in srgb, var(--danger) 10%, var(--surface))`처럼 토큰을 섞습니다
-
-- 교사 주제 화면 — 방 화면과 같은 "머리 카드(`.card.gp-overview`: 기간·목표·전체 진행률·바로가기) + `Tabs`(프로젝트 방 / 전체공지 / 주제 설정)" 구조. 방 만들기 폼은 버튼을 누를 때만 `.gp-subpanel`로 펼치고, 삭제는 주제 설정 탭의 별도 카드에 둡니다
-- 전체공지(`.card.gp-topic-notice`) — 방 공지 맨 위에 고정. `--primary` 테두리, `--primary-soft`를 섞은 배경, `.badge` "전체공지" 표시
-
 ### 6.3.3 별빛보드 — 계층형 칸반
 
 `components/starboard/*` · CSS는 `globals.css`의 "별빛보드 · 계층형 칸반" 섹션(`.sb-` 접두사). 클래스보드에서 옮겨 왔고, **레이아웃·버튼 배치·문구는 원본 그대로**, 색·글꼴·그림자만 이 문서의 토큰으로 바꿨다.
 
 | 원본 클래스보드 | 별빛보드 |
 |---|---|
-| 남색 `#1E2A5A` 사이드바·배너 | 딥스페이스 그라디언트(§2.4 사이드바·우주여행 히어로) |
+| 남색 `#1E2A5A` 사이드바·배너 | 딥스페이스 그라디언트(§2.4 사이드바) |
 | 금색 `#FFD166` 강조(현재 작업장, 내 카드, 별) | 별빛 금색 `#ffe47b`·`#fbbf24` |
 | 아바타 6색 | §2.5 감정 팔레트 soft/accent 6쌍(`lib/starboard/visual.ts`) |
 | 가리기 표시(호박색) | 배움성찰 "평가 대기" `#fef9c3`/`#fde68a`/`#a16207` |
@@ -441,25 +397,6 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 - **학생 배움성찰 창** — 책을 누르면 읽기 화면부터. 닫기 옆 ✏️ 수정하기(`ghost`)를 누르면 결과물 올리기·자기점검 쓰기가 열리고 버튼은 📖 읽기(`outline`)로 바뀐다. 성찰을 저장하면 읽기 화면으로 돌아간다
 - **상단 헤더 없음** — 별빛보드 탭에서는 교사·학생 화면 모두 `PageHeader`를 그리지 않고, 학생 화면의 별빛 캐릭터·현재 향하는 곳·뱃지 배너도 그리지 않는다(작업 화면을 넓게 쓰려고). 학생 로그아웃은 다른 탭으로 옮겨 가서 한다
 - **학생의 평가 기준 보기** — 학생 화면에는 작업장 위 평가 기준 칸(`CriteriaPanel`)·선생님 평가 칸을 따로 두지 않는다. 자기 섹션 머리의 📊(`is-active`로 반전)를 누르면 섹션 안에 `.sb-column-review`(금색 테두리 `#ffe47b` · `#fffdf5` 배경)가 펼쳐져 기준별 단계 문장(잘함→노력요함, 선생님이 고른 단계는 `--primary` 링), 선생님·친구 별점, 선생님 한마디를 칸 폭에 맞춰 세로로 보여 준다. 자기 섹션이 없는 보드에서만 예전 칸을 보여 준다
-
-### 6.3.4 이번 주 성장로그 — 주간 목표 · 성찰 4단계 (2026-11-29 승인)
-
-> 지금은 주간 목표를 화면에서 내려 두어(`GROWTH_GOALS_ENABLED = false`) 성찰이 "행동 돌아보기 → 성찰일기" 2단계이고 진행 표시도 1/2·2/2입니다. 아래 목표 관련 패턴(`.growth-picked`, `.growth-goal-option`, 목표 돌아보기 줄)은 플래그를 켜면 다시 쓰입니다.
-
-`components/growth/*`(학생 탭 "성장로그") · `components/teacher/GrowthBehaviorSettings.tsx`(학급설정 > 성장로그). CSS는 `globals.css`의 "이번 주 성장로그 · 학생" 섹션(`.growth-` 접두사). 학생 화면은 **본문 18px · 선택 버튼 48px 이상**(초등 저학년 터치).
-- `.growth-panel` — 탭 루트. `font-size: 18px`, 세로 16px 간격
-- `.growth-week-card` — 첫 화면 머리. §2.4 우주여행 히어로 딥스페이스 그라디언트 + 별점, "THIS WEEK" 금색 키커 + 주차(`N월 M주차 (MM.DD ~ MM.DD)`), 오른쪽 `.growth-status` pill(기본 라일락 / `.is-doing` 배움성찰 "평가 대기" 노랑 / `.is-done` 성공 초록)
-- `.growth-category` — 영역 카드. 흰색 → `--growth-soft` 그라디언트, 테두리는 accent 35%를 `--border`에 섞음. 머리 `.growth-category-head` + 40px 아이콘 상자 `.growth-category-icon`
-- **응답 선택 줄** — `.growth-behavior`(문항, 점선 구분) 아래 `.growth-choices` 4칸(640px 이하 2×2). `button.growth-choice`는 이모지 + 문장, 고르면 `.is-selected`(accent 테두리 + soft 배경 + 3px 링). `role="radio"` / `aria-checked`. 목표 돌아보기도 같은 줄을 쓴다
-- 진행 표시 — 기존 `.progress-track` + `.growth-steps`("2/4 · 목표 돌아보기") + 저장 상태 `.growth-save-state`(저장 중 / 저장됨 ✓ / `.is-error` 저장 실패 + `button.growth-retry`)
-- 성찰일기 추천 — `button.growth-chip`(라일락 점선 pill, 누르면 입력칸에 문장 추가). 후보가 없으면 칩 줄을 그리지 않는다
-- 목표 고르기 — `.growth-picked`(금색 `#ffe47b` 테두리 + 크림, 고른 목표 목록 + `button.growth-remove` + 직접 쓰기 `.growth-custom`) 아래 추천 묶음. 추천 목표는 `button.growth-goal-option`(＋ 원 → 고르면 보라 ✓ 원 + `.is-selected`)
-- 하단 동작 `.growth-actions`(52px, 이전/다음·저장), 기록 목록 `button.growth-history-item`, 행동 응답 표 `.growth-response-table`, 완료 화면 `.growth-done`
-- **행동 돌아보기는 영역 탭** — 기존 `Tabs`(§5.4)로 영역 5개를 넘기며 체크한다(다 고른 영역은 이름 뒤 ✓). 카드 머리 오른쪽에 `.growth-category-progress`(고른 수/전체), 선택지 아래 `.growth-choice-score`("3점"), 카드 아래 `.growth-my-score`("내 ○○ 점수 2.5점 / 3점"). 아래 버튼은 "다음 영역: ○○ →", 마지막 영역에서 다음 단계로 (2026-11-29 사용자 요청)
-- 학생은 **자기 점수만** 본다. 다른 학생 점수·순위는 그리지 않는다
-- 교사 문항 창은 학급설정의 다른 섹션처럼 인라인 스타일 행 + `FeatureToggle`과 같은 스위치, 영역 카드만 `.growth-category`를 재사용한다
-- `prefers-reduced-motion`에서 선택 버튼·칩 전환을 끈다
-- **교사 학급 보기**(`components/teacher/GrowthClassBoard.tsx`, 교사 탭 "성장로그", CSS "이번 주 성장로그 · 교사 학급 보기" 섹션) — 마음피드 종이 카드(`.feed-post` + `.feed-card-grid`)를 그대로 쓰고 `.growth-teacher-card`로 본문 줄노트만 걷는다. 위 `.growth-board-toolbar`(◀ 주차 ▶ + 목표 설정·성찰 완료·학급 평균 pill), 카드 안 전체 평균(3점 만점) → 체크 수·🌟🙂🌱➖ 분포 → 영역별 `.progress-track` 막대(채움은 `--growth-accent`, 바탕은 `--growth-soft`) → 목표·돌아보기 → 성찰일기. 평균 1.5점 이하 학생은 `.is-alert`(`--danger` 기운 테두리) + `.growth-board-alert`. **점수는 교사 화면에서만 보인다**
 
 ### 6.4 로그인 — 좌 일러스트 / 우 폼
 
@@ -531,7 +468,7 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 - **터치 타깃**: 버튼 `min-height: 44px`, 조밀한 툴바 버튼도 `36~38px` 아래로 내리지 않습니다.
 - **포커스**: 인풋은 3px 보라 링, 탭은 `:focus-visible { outline: 3px solid rgba(99,102,241,.24); outline-offset: 2px; }`.
 - **이모지**: 장식용 이모지·글리프에는 항상 `aria-hidden="true"`. 아이콘만 있는 버튼에는 `aria-label`.
-- **의미 전달을 색에만 의존하지 않기**: 완료 상태는 색 + 실선 테두리 + 아이콘 변화를 함께 씁니다(`.voyage-mission.done`).
+- **의미 전달을 색에만 의존하지 않기**: 완료 상태는 색 + 실선 테두리 + 아이콘 변화를 함께 씁니다.
 - **모션 민감도**: §7의 `prefers-reduced-motion` 규칙.
 - 대비: 딥스페이스 배경 위 보조 텍스트는 `#aaa2dc` 이상, 본문은 `#d9d4f7`/`#fff`를 씁니다.
 
@@ -545,14 +482,13 @@ hover 시 회전이 `0`으로 펴지며 떠오릅니다. 이 "종이" 언어는 
 
 1. **파일은 도메인 섹션으로 나뉘고, 한국어 배너 주석으로 구분합니다.**
    ```css
-   /* ── 스타 보이저 · 학생 우주여행 ── */
    ```
    새 영역을 추가할 땐 같은 형식(`/* ── 제목 ── */`)의 배너를 답니다.
 
 2. **클래스 네이밍**: 케밥케이스 + `도메인-요소-수식어` 구조.
-   `voyage-star-stop`, `emotion-category-card`, `teacher-header-class-select`, `eval-subject-tab`
+   `emotion-category-card`, `teacher-header-class-select`, `eval-subject-tab`
    - 상태 수식어는 `.is-` 접두사: `.is-active`, `.is-selected`, `.is-complete`, `.is-loading`, `.is-spinning`
-   - 예외적으로 `.active`, `.done`, `.reached`, `.current` 같은 짧은 상태 클래스도 존재(탭·우주여행). 새 코드는 `.is-` 로 통일하는 것을 권장합니다.
+   - 예외적으로 `.active`, `.done`, `.reached`, `.current` 같은 짧은 상태 클래스도 존재(탭). 새 코드는 `.is-` 로 통일하는 것을 권장합니다.
 
 3. **속성 순서** (기존 코드가 대체로 따르는 순서):
    `position/z-index/inset` → `display/grid·flex 속성` → `크기` → `padding/margin` → `overflow` → `border` → `border-radius` → `background` → `color` → `box-shadow` → `font-*` → `transition/animation`

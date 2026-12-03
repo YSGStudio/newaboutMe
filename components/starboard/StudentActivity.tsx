@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Notice from '@/components/ui/Notice';
-import { useLoad } from '@/components/group-project/ui';
+import { useLoad } from '@/components/starboard/useLoad';
 import { useSb } from './context';
 import StudentIdentity from './StudentIdentity';
 

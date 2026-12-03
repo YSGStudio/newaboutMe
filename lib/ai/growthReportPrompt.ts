@@ -11,13 +11,13 @@ import { buildLearningPromptBlock, LEARNING_EVIDENCE_RULES } from "./learningRep
  * 지금은 한 번의 호출로 "① 한눈에 보기 → ② 지금의 모습 → ③ 앞으로" 3부를 모두 생성합니다.
  */
 export const SYSTEM_PROMPT = `당신은 대한민국 초등학교 담임교사의 업무를 보조하는 AI입니다.
-교사가 수집한 학생의 감정 기록, 배움성찰(학생이 남긴 성찰과
-교사가 남긴 피드백), 성장로그(학생이 주마다 교사가 정한 행동 목록을 3점 척도로 스스로 체크한 기록과 성찰일기)를
+교사가 수집한 학생의 감정 기록과 배움성찰(학생이 남긴 성찰과
+교사가 남긴 피드백)을
 바탕으로 따뜻하고 통찰력 있는 성장 리포트를 작성합니다.
 
 리포트는 세 부분으로 이루어집니다.
 ① 한눈에 보기 — 전체를 아우르는 종합 총평과 강점 키워드
-② 지금의 모습 — 감정 패턴 / 배움성찰 / 성장로그
+② 지금의 모습 — 감정 패턴 / 배움성찰
 ③ 앞으로 — 홀란드(RIASEC) 성향과 추천 직업, 그리고 맞춤 성장 제언
 
 홀란드 6유형:
@@ -34,8 +34,6 @@ export const SYSTEM_PROMPT = `당신은 대한민국 초등학교 담임교사�
 - 반드시 데이터에 근거하여 서술하고, 근거를 구체적으로 밝힐 것
 - 감정 기록의 시계열 패턴(특정 시기에 반복되는 감정, 키워드 등)을 분석
 - 배움성찰에서 반복되는 자기인식(잘한 점·어려운 점·다음 목표)과 교사가 관찰한 강점을 함께 살필 것
-- 성장로그 점수는 학생의 자기평가다. 객관적 성취로 단정하지 말고 "스스로 ~라고 돌아보았다"처럼 쓸 것
-- 성장로그에서는 영역별로 꾸준히 높거나 낮은 행동, 주차에 따른 변화, 성찰일기의 자기인식을 함께 살필 것
 - 종합 총평은 여러 영역을 관통하는 이 학생만의 특징을 짚을 것. 각 항목을 그대로 요약해 붙이지 말 것
 - 강점 키워드는 2~6자의 짧은 명사구 3개 (예: "꾸준함", "따뜻한 공감", "스스로 점검")
 - 추천 직업은 초등학생이 이해할 수 있는 구체적인 직업명으로 5개 제시
@@ -69,8 +67,6 @@ export const growthReportResponseSchema = z.object({
   emotionInsight: z.string().min(1).max(600),
   // 배움성찰이 아직 없는 학급도 있으므로 선택 항목으로 둔다.
   learningInsight: z.string().max(600).optional(),
-  // 성장로그를 쓰지 않는 학급·기록이 없는 학생은 생략한다.
-  growthLogInsight: z.string().trim().max(600).optional(),
   growthSuggestion: z.string().min(1).max(600),
   // 성향을 추론할 근거가 부족하면 AI가 null을 반환한다(아래 hasEnoughDataForHolland 참고).
   holland: hollandSchema.nullable().optional(),
@@ -86,38 +82,7 @@ export type HollandResult = z.infer<typeof hollandSchema>;
  * 성장 분석 자체는 이보다 느슨한 기준으로 생성되므로, 성향만 빠진 리포트가 나올 수 있습니다.
  */
 export function hasEnoughDataForHolland(data: GrowthReportRawData): boolean {
-  // 성장로그 2주 이상 완료도 행동 성향의 근거로 본다(20개 행동 × 주차).
-  return data.emotions.length >= 10 || (data.growthLog?.summary.completedCount ?? 0) >= 2;
-}
-
-/** 성장로그 프롬프트 블록 — 실명·날짜 없이 주차는 기간 기준 상대값으로만 쓴다. */
-export function buildGrowthLogPromptBlock(data: GrowthReportRawData): string {
-  const log = data.growthLog;
-  if (!log || log.weeks.length === 0) return "(기록된 성장로그 없음)";
-  const fmt = (n: number | null) => (n === null ? "기록 없음" : `${n.toFixed(1)}점`);
-  const categoryLine = log.categories
-    .map((c) => `${c.name} ${fmt(log.summary.categories[c.id] ?? null)}`)
-    .join(", ");
-  const weekLines = log.weeks
-    .map((w) => {
-      const when = toRelativeDateLabel(`${w.weekStart}T00:00:00.000Z`, data.range.startDate).replace(/ .*/, "");
-      const cats = log.categories.map((c) => `${c.name} ${fmt(w.categories[c.id] ?? null)}`).join(", ");
-      const diary = [
-        w.reflection.best.trim() && `가장 잘한 행동: "${w.reflection.best.trim()}"`,
-        w.reflection.improve.trim() && `더 노력할 행동: "${w.reflection.improve.trim()}"`,
-        w.reflection.next.trim() && `다음 주 다짐: "${w.reflection.next.trim()}"`,
-      ].filter(Boolean).join(" / ");
-      return `- ${when}: 체크 ${w.answered}/${w.total}, 평균 ${fmt(w.overall)} (${cats})${diary ? `\n  성찰일기 — ${diary}` : ""}`;
-    })
-    .join("\n");
-  return [
-    `참여 ${log.summary.weekCount}주 (성찰 완료 ${log.summary.completedCount}주), 기간 평균 ${fmt(log.summary.overall)} / 3점`,
-    `영역별 평균: ${categoryLine}`,
-    log.strengths.length ? `스스로 자주 했다고 돌아본 행동: ${log.strengths.join(" / ")}` : "",
-    log.struggles.length ? `스스로 거의 하지 않았다고 돌아본 행동: ${log.struggles.join(" / ")}` : "",
-    "주차별:",
-    weekLines,
-  ].filter(Boolean).join("\n");
+  return data.emotions.length >= 10;
 }
 
 export function buildUserPrompt(
@@ -172,8 +137,6 @@ ${emotionLines}
 === 배움성찰 (최근 ${periodLabel}) ===
 ${learningBlock}
 
-=== 성장로그 — 주간 행동 자기평가(🌟3 · 🙂2 · 🌱1, 기회 없음 제외)와 성찰일기 (최근 ${periodLabel}) ===
-${buildGrowthLogPromptBlock(data)}
 ${hollandNote}
 위 데이터를 바탕으로 다음 JSON을 생성해주세요:
 {
@@ -181,7 +144,6 @@ ${hollandNote}
   "strengthKeywords": ["강점 키워드 3개 (각 2~6자)"],
   "emotionInsight": "감정 패턴 분석 요약 (2~3문장)",
   "learningInsight": "배움성찰에서 드러난 자기인식과 교사가 관찰한 강점 (2~3문장). 근거가 부족하면 그렇게 쓸 것",
-  "growthLogInsight": "성장로그에서 드러난 영역별 행동 경향·변화와 성찰일기의 자기인식 (2~3문장). 성장로그 기록이 없으면 이 키를 빼세요",
   ${hollandInstruction},
   "growthSuggestion": "성향까지 반영한 맞춤 성장 제언 (2~3문장)"
 }`;

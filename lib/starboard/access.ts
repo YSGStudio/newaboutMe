@@ -10,8 +10,8 @@
 import 'server-only';
 import type { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import type { Actor } from '@/lib/group-project/actor';
-import { forbiddenResponse, isUuid, notFoundResponse } from '@/lib/group-project/http';
+import type { Actor } from '@/lib/starboard/actor';
+import { forbiddenResponse, isUuid, notFoundResponse } from '@/lib/starboard/http';
 import type { Access, Project } from './types';
 import { dbFail } from './http';
 

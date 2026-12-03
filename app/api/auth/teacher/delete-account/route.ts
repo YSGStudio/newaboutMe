@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { prepareGroupProjectsDelete, removeStoragePaths } from '@/lib/group-project/storage';
+import { prepareGroupProjectsDelete, removeStoragePaths } from '@/lib/retired-project-cleanup';
 
 // 회원 탈퇴: 교사 계정 삭제 → teacher_profiles → classes → students → 소속 데이터 전부가
 // FK on delete cascade로 연쇄 삭제된다 (supabase/schema.sql 참고). 복구 불가능.

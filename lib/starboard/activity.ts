@@ -7,7 +7,7 @@
  */
 import 'server-only';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import type { Actor } from '@/lib/group-project/actor';
+import type { Actor } from '@/lib/starboard/actor';
 import { authorColumns } from './access';
 import type { CardRow } from './access';
 

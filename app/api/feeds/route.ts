@@ -66,8 +66,8 @@ export async function POST(req: Request) {
 
   if (error) return serverError(error);
 
-  // 저장 성공을 먼저 돌려준다. 뱃지·연료는 클라이언트가 /api/rewards/claim으로
-  // 이어서 요청하며, 원장/뱃지 unique 제약 덕분에 재시도해도 중복 지급되지 않는다.
+  // 저장 성공을 먼저 돌려준다. 뱃지는 클라이언트가 /api/rewards/claim으로
+  // 이어서 요청하며, 뱃지 unique 제약 덕분에 재시도해도 중복 지급되지 않는다.
   return NextResponse.json({ feed: data }, { status: 201 });
 }
 

@@ -77,7 +77,7 @@
 ### 통합 구조
 
 - **R1** `/teacher`와 `/student`에 "별빛보드" 탭이 생긴다. 교사 탭은 선택한 학급 기준이고, 학급 수 초과(`isOverClassLimit`) 때는 비활성이다. 화면 이동(프로젝트 목록 → 프로젝트 → 작업장 / 작업장 설정 / 학생별 보기 / 평가 / 평가 기준)은 탭 안의 내부 상태로 하고, 원본의 링크는 같은 위치로 가는 버튼이 된다.
-- **R2** 교사는 Supabase Auth, 학생은 `maum_student_session`으로 인증한다. Actor 어댑터(`lib/group-project/actor.ts` 방식)를 함께 쓴다.
+- **R2** 교사는 Supabase Auth, 학생은 `maum_student_session`으로 인증한다. 별빛보드 Actor 어댑터(`lib/starboard/actor.ts`)를 쓴다.
 - **R3** 모든 읽기·쓰기는 `app/api/starboard/**`를 거치고 `supabaseAdmin`을 쓴다. 라우트는 세션 확인 뒤 권한을 판정한다. 대상을 볼 수 없으면 404, 볼 수 있지만 금지된 동작이면 403이다.
 - **R4** 새 `sb_` 테이블은 모두 RLS를 켜고 정책을 두지 않는다. SQL 함수에 `auth.uid()`를 쓰지 않는다. 함수는 행위자 id를 인자로 받고 `service_role`만 실행한다. 파일은 권한 확인 후 서명 URL로만 연다.
 
@@ -389,7 +389,7 @@
 - 활동 기록 트리거는 `auth.uid()`를 쓸 수 없다. 라우트가 같은 트랜잭션에서 `set_config('sb.actor_teacher', …)`/`sb.actor_student`를 넣고 트리거가 읽는다. 또는 카드 쓰기를 행위자 인자 함수로 감싼다. 구현 때 하나로 정하고 context-notes에 남긴다.
 - **RLS 결론(모든 `sb_` 테이블)**: SELECT/INSERT/UPDATE/DELETE 모두 deny-all, 라우트에서 처리한다.
 
-**삭제 경로**: `app/api/classes/[id]/route.ts` DELETE, `app/api/auth/teacher/delete-account/route.ts`, `app/api/admin/reset-year/route.ts`, `app/api/students/[id]/route.ts`에 `prepareStarboardDelete`를 `prepareGroupProjectsDelete` 옆에 더한다. 학생 추가는 `app/api/classes/[id]/students/route.ts`, `.../bulk/route.ts`에서 `sb_auto_personal_for_student`를 부른다.
+**삭제 경로**: `app/api/classes/[id]/route.ts` DELETE, `app/api/auth/teacher/delete-account/route.ts`, `app/api/admin/reset-year/route.ts`, `app/api/students/[id]/route.ts`에서 `prepareStarboardDelete`로 별빛보드를 정리한다. 학생 추가는 `app/api/classes/[id]/students/route.ts`, `.../bulk/route.ts`에서 `sb_auto_personal_for_student`를 부른다.
 
 **라우트 (`app/api/starboard/`)** — 원본 액션 1:1
 

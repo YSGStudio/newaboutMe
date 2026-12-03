@@ -6,7 +6,7 @@
  * attachToBoardId가 있으면 만든 기준을 그 작업장에도 바로 붙입니다. 복사본은 원래 활동과 이어지지 않습니다.
  */
 import { useState } from 'react';
-import { useLoad } from '@/components/group-project/ui';
+import { useLoad } from '@/components/starboard/useLoad';
 import { json, useSb } from './context';
 
 type Source = { id: string; className: string; subject: string; unit: string; title: string; criteria: { name: string }[] };

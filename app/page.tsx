@@ -9,19 +9,19 @@ import InteractiveStarfield from '@/components/landing/InteractiveStarfield';
 
 const features = [
   {
-    icon: '🚀',
-    title: '별빛여행',
-    desc: '학생은 별빛여행에서 하루를 시작해요. 마음일기와 배움성찰로 연료를 모으고 새로운 별을 향해 나아갑니다.',
-  },
-  {
-    icon: '✨',
+    icon: '💜',
     title: '마음일기',
     desc: '큰 마음을 먼저 고르고 자세한 감정을 선택해요. 표정 중심의 2단계 UI로 처음 쓰는 학생도 쉽게 마음을 기록합니다.',
   },
   {
+    icon: '✨',
+    title: '배움성찰',
+    desc: '배움 활동에 결과물과 생각을 기록하고 선생님의 피드백을 확인해요.',
+  },
+  {
     icon: '🏅',
-    title: '별빛 퀘스트',
-    desc: '활동을 이어가며 뱃지를 수집하고 별빛 캐릭터를 키워요. 우주여행 화면에서 현재 수집 현황을 바로 확인합니다.',
+    title: '뱃지와 별빛 캐릭터',
+    desc: '활동을 이어가며 뱃지를 수집하고 별빛 캐릭터를 키워요.',
   },
   {
     icon: '💌',
@@ -90,7 +90,7 @@ const aiFeatures = [
 
 const steps = [
   { role: '선생님', color: '#6366f1', steps: ['회원가입 후 학급 개설', '학급설정에서 학생 명단 등록', '학급코드를 학생들에게 전달', '대시보드에서 오늘의 학급 상황 확인', '배움성찰과 성장분석으로 변화 확인'] },
-  { role: '학생', color: '#f59e0b', steps: ['학급코드·이름·PIN으로 로그인', '별빛여행에서 오늘 목적지 확인', '마음일기와 별빛메일로 연료 충전', '배움성찰에 결과물과 생각 기록', '뱃지와 별빛 캐릭터를 모으며 성장'] },
+  { role: '학생', color: '#f59e0b', steps: ['학급코드·이름·PIN으로 로그인', '마음일기와 별빛메일 이용', '배움성찰에 결과물과 생각 기록', '선생님의 피드백 확인', '뱃지와 별빛 캐릭터를 모으며 성장'] },
 ];
 
 export default function HomePage() {
@@ -154,7 +154,7 @@ export default function HomePage() {
             background: 'rgba(99,102,241,0.25)', border: '1px solid rgba(99,102,241,0.5)',
             borderRadius: 100, padding: '6px 18px', marginBottom: 28,
           }}>
-            <span style={{ fontSize: 13, color: '#c7d2fe', fontWeight: 500 }}>✦ 기록으로 연료를 모으는 초등 성장 우주여행</span>
+            <span style={{ fontSize: 13, color: '#c7d2fe', fontWeight: 500 }}>✦ 기록으로 성장을 돌아보는 학생·학급 플랫폼</span>
           </div>
 
           <h1 className="hero-title" style={{
@@ -172,8 +172,8 @@ export default function HomePage() {
             fontSize: 'clamp(15px, 2.5vw, 20px)', color: '#c7d2fe',
             maxWidth: 520, lineHeight: 1.7, margin: '0 auto 48px',
           }}>
-            감정을 기록하고 배움을 돌아보면 우주선의 연료가 채워져요.<br />
-            별빛 퀘스트와 함께 우리 반의 성장 여행을 시작해보세요.
+            감정을 기록하고 배움을 돌아보며 하루의 성장을 쌓아가요.<br />
+            뱃지와 함께 우리 반의 기록을 시작해보세요.
           </p>
 
           <div className="hero-actions" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -210,13 +210,13 @@ export default function HomePage() {
       }}>
         <div style={{ maxWidth: 1080, margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: 44 }}>
-            <p style={{ color: '#6d4be0', fontWeight: 800, fontSize: 13, letterSpacing: 2, margin: '0 0 10px' }}>MY STAR VOYAGE</p>
+            <p style={{ color: '#6d4be0', fontWeight: 800, fontSize: 13, letterSpacing: 2, margin: '0 0 10px' }}>MY STARLIGHT LOG</p>
             <h2 style={{ fontSize: 'clamp(26px, 4vw, 42px)', fontWeight: 900, margin: '0 0 14px', color: '#24165f' }}>
-              학생의 하루는 우주여행에서 시작해요
+              학생의 하루를 기록하며 성장을 살펴봐요
             </h2>
             <p style={{ color: '#70688a', fontSize: 16, maxWidth: 610, margin: '0 auto', lineHeight: 1.7 }}>
-              오늘 할 일을 확인하고 기록을 남길 때마다 연료가 쌓여요.
-              작은 습관이 매일의 항해가 되고, 새로운 별을 만나는 성장 경험이 됩니다.
+              마음과 배움을 꾸준히 기록하면 작은 변화를 돌아볼 수 있어요.
+              학생과 선생님이 기록을 함께 살펴보며 성장 경험을 만들어갑니다.
             </p>
           </div>
 
@@ -235,10 +235,10 @@ export default function HomePage() {
           }}>
             <span aria-hidden="true" style={{ position: 'absolute', top: 18, left: 24, color: '#fff1a6', letterSpacing: 28, opacity: .65 }}>✦ · ★ · ✧</span>
             {[
-              { step: '01', icon: '🚀', title: '별빛여행', desc: '로그인하면 현재 목적지와 필요한 연료를 가장 먼저 확인해요.' },
-              { step: '02', icon: '💜', title: '오늘의 기록', desc: '마음일기를 쓰고 배움성찰을 남겨 매일의 연료를 충전해요.' },
-              { step: '03', icon: '🔥', title: '연속 부스터', desc: '평일마다 마음일기를 꾸준히 이어가면 우주선의 부스터가 강해져요.' },
-              { step: '04', icon: '🏅', title: '별빛 퀘스트', desc: '뱃지를 모으고 별빛 캐릭터를 키우며 나만의 성장을 확인해요.' },
+              { step: '01', icon: '💜', title: '마음 기록', desc: '오늘의 감정을 선택하고 마음을 글로 남겨요.' },
+              { step: '02', icon: '📚', title: '배움성찰', desc: '활동 결과물과 배운 점을 기록해요.' },
+              { step: '03', icon: '💌', title: '마음 나누기', desc: '친구와 별빛메일을 주고받아요.' },
+              { step: '04', icon: '🏅', title: '성장 돌아보기', desc: '뱃지를 모으고 별빛 캐릭터와 함께 변화를 확인해요.' },
             ].map((item) => (
               <article key={item.step} style={{
                 position: 'relative',
@@ -274,7 +274,7 @@ export default function HomePage() {
           성장을 위한 모든 것
         </h2>
         <p style={{ color: '#64748b', fontSize: 16, maxWidth: 500, margin: '0 auto 56px', lineHeight: 1.7 }}>
-          별빛여행과 배움성찰부터 학급 대시보드와 성장분석까지 — 학생의 하루와 학급 운영을 잇는 핵심 기능
+          마음일기와 배움성찰부터 학급 대시보드와 성장분석까지 — 학생의 하루와 학급 운영을 잇는 핵심 기능
         </p>
         <div style={{
           display: 'grid',

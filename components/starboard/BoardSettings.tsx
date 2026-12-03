@@ -16,7 +16,7 @@ import { json, useSb } from './context';
 import StudentIdentity from './StudentIdentity';
 import CriterionForm from './CriterionForm';
 import LearningCriteriaImport from './LearningCriteriaImport';
-import { useLoad } from '@/components/group-project/ui';
+import { useLoad } from '@/components/starboard/useLoad';
 
 const ACCESS_LABEL: Record<Access, string> = { none: '없음', read: '읽기', edit: '수정' };
 const TABS = ['일반', '열', '카드 형식', '가리기', '권한', '개인 보드', '평가 기준'] as const;

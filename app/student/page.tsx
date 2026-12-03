@@ -4,21 +4,17 @@
  * 학생 메인 대시보드 — 경로 "/student"
  * 학생이 로그인(학급코드+이름+PIN)하고 하루를 보내는 핵심 화면으로, 이 앱에서 가장 큰 페이지입니다.
  * 감정 기록(마음일기), 별빛메일, 성찰일기, 교우관계 설문 응답,
- * 뱃지·별빛 캐릭터 배너 등 학생 활동 전체를 담습니다. 로그인 후 스타 보이저 탭도 여기서 진입합니다.
- * (각 활동은 저장 시 뱃지 지급/연료 적립으로 이어집니다.)
+ * 뱃지·별빛 캐릭터 배너 등 학생 활동 전체를 담습니다.
  */
-import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
 import Notice from '@/components/ui/Notice';
 import PageHeader from '@/components/ui/PageHeader';
 import AuthIllustration from '@/components/ui/AuthIllustration';
 import SubmitButton from '@/components/ui/SubmitButton';
 import Tabs from '@/components/ui/Tabs';
-import VoyageContent from '@/components/student/VoyageContent';
 import BookCard from '@/components/student/BookCard';
 import LearningContent from '@/components/student/LearningContent';
-import GrowthContent from '@/components/growth/GrowthContent';
-import GroupProjectStudentPanel from '@/components/group-project/StudentPanel';
 import StarboardPanel from '@/components/starboard/StarboardPanel';
 import { formatDateInSeoul } from '@/lib/date';
 import { SUBJECT_COLOR, DEFAULT_SUBJECT_COLOR } from '@/lib/subjects';
@@ -28,9 +24,11 @@ import { studentApi as api } from '@/lib/api-client';
 import usePoll from '@/lib/use-poll';
 import { claimReward, retryPendingRewards } from '@/lib/reward-claim-client';
 
-type VoyageSummary = {
-  totalFuel: number;
-  destination: { name: string; emoji: string; remainingFuel: number } | null;
+type BadgeProfile = {
+  title: string;
+  badgeCount: number;
+  badges: { isEnabled: boolean }[];
+  stats: { emotionCount: number; reflectionCount: number; letterSentCount: number };
 };
 
 type MyFeedRow = {
@@ -233,12 +231,11 @@ const getThisMonthInSeoul = () => getTodayInSeoul().slice(0, 7);
 export default function StudentPage() {
   const [studentName, setStudentName] = useState('');
   const [sessionChecking, setSessionChecking] = useState(true);
-  const [bootLoading, setBootLoading] = useState(false); // 로그인 후 초기 데이터 로딩 중(우주선 로딩 화면)
   const [emotionDate, setEmotionDate] = useState(getTodayInSeoul);
   const [myFeed, setMyFeed] = useState<MyFeedRow>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<'voyage' | 'emotion' | 'learning' | 'growth' | 'groupProject' | 'starBoard' | 'eval' | 'relationship' | 'letters'>('voyage');
+  const [activeTab, setActiveTab] = useState<'emotion' | 'learning' | 'starBoard' | 'eval' | 'relationship' | 'letters'>('emotion');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [evalReports, setEvalReports] = useState<EvalReportSummary[]>([]);
   const [evalReportsLoaded, setEvalReportsLoaded] = useState(false);
@@ -293,11 +290,10 @@ export default function StudentPage() {
   // 평가피드백(포트폴리오)은 관리자 선생님의 학급에만 열려 있습니다(lib/features.ts).
   // 서버가 학급 담임의 role을 보고 내려주는 값입니다.
   const [evalFeedbackEnabled, setEvalFeedbackEnabled] = useState(false);
-  // 성장로그(주간 성장)은 선생님이 학급설정에서 켠 학급에만 보입니다(classes.growth_enabled, 기본 꺼짐).
-  const [growthEnabled, setGrowthEnabled] = useState(false);
   const [studentTitle, setStudentTitle] = useState('별빛 새싹');
   const [studentBadgeCount, setStudentBadgeCount] = useState(0);
-  const [voyageSummary, setVoyageSummary] = useState<VoyageSummary | null>(null);
+  const badgeProfileRequest = useRef<AbortController | null>(null);
+  const [settingsInterval] = useState(() => 60_000 + Math.floor(Math.random() * 15_000));
   const [badgeStats, setBadgeStats] = useState({ emotionCount: 0, reflectionCount: 0, letterSentCount: 0 });
   const [badgePopupQueue, setBadgePopupQueue] = useState<AwardedBadge[]>([]);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -349,20 +345,15 @@ export default function StudentPage() {
   // 권한이 없는데 이전 상태가 남아 빈 화면이 되지 않도록 되돌립니다.
   useEffect(() => {
     if (!evalFeedbackEnabled && activeTab === 'eval') {
-      setActiveTab('voyage');
+      setActiveTab('emotion');
     }
   }, [activeTab, evalFeedbackEnabled]);
-
-  // 선생님이 성장로그를 끄면 탭에서 나옵니다(라우트도 403으로 막습니다).
-  useEffect(() => {
-    if (!growthEnabled && activeTab === 'growth') setActiveTab('voyage');
-  }, [activeTab, growthEnabled]);
 
   // 선생님이 별빛메일을 끄면 보던 편지·쓰던 편지를 모두 닫고 탭에서 나옵니다.
   // 다시 켜졌을 때 예전 목록이 남아 있지 않도록 불러온 상태도 비웁니다.
   useEffect(() => {
     if (lettersEnabled) return;
-    setActiveTab((current) => (current === 'letters' ? 'voyage' : current));
+    setActiveTab((current) => (current === 'letters' ? 'emotion' : current));
     setLetterDetail(null);
     setComposeOpen(false);
     setComposeRecipientId('');
@@ -383,20 +374,23 @@ export default function StudentPage() {
    * 선생님이 설정을 바꾸면 학생이 새로고침하지 않아도 탭이 나타나거나 사라지게 합니다.
    */
   const syncClassSettings = async () => {
-    const data = await api<{ class: { lettersEnabled: boolean; growthEnabled?: boolean; evalFeedbackEnabled: boolean } }>('/api/auth/student/me');
+    const data = await api<{ class: { lettersEnabled: boolean; evalFeedbackEnabled: boolean } }>('/api/auth/student/me');
     const nextLettersEnabled = data.class.lettersEnabled ?? true;
     if (lettersEnabled && !nextLettersEnabled) {
       setMessage('선생님이 별빛메일을 잠시 꺼 두었어요.');
       clearNoticeLater();
     }
     setLettersEnabled(nextLettersEnabled);
-    setGrowthEnabled(data.class.growthEnabled ?? false);
     setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
   };
 
-  // 로그인해 있는 동안 10초마다 학급 설정을 확인합니다(탭이 뒤에 있으면 건너뛰고, 돌아오면 바로 확인).
-  // 편지를 쓰는 중에도 건너뛰지 않습니다 — 꺼졌다면 쓰던 창까지 닫아야 하기 때문입니다.
-  usePoll(syncClassSettings, { enabled: Boolean(studentName), intervalMs: 10_000 });
+  // 편지 작성 화면에서는 설정을 빠르게 반영하고, 다른 탭에서는 학급 요청을 분산한다.
+  const checkingLetters = activeTab === 'letters';
+  usePoll(syncClassSettings, {
+    enabled: Boolean(studentName),
+    intervalMs: checkingLetters ? 10_000 : settingsInterval,
+    immediate: checkingLetters,
+  });
 
   useEffect(() => {
     if (!emotionOptions.includes(emotionType)) {
@@ -497,7 +491,7 @@ export default function StudentPage() {
     try {
       const data = await api<{
         student: { id: string; name: string; studentNumber: number };
-        class: { id: string; lettersEnabled: boolean; growthEnabled?: boolean; evalFeedbackEnabled: boolean };
+        class: { id: string; lettersEnabled: boolean; evalFeedbackEnabled: boolean };
       }>('/api/auth/student/login', {
         method: 'POST',
         body: JSON.stringify({
@@ -507,21 +501,16 @@ export default function StudentPage() {
         })
       });
 
-      // 로그인 성공 후 곧바로 대시보드로 넘기지 않고, 우주선 로딩 화면을 띄운 채
-      // 초기 데이터를 모두 불러온 뒤에야 대시보드를 보여준다(빈 화면으로 진입하지 않도록).
-      setBootLoading(true);
       setLettersEnabled(data.class.lettersEnabled ?? true);
-      setGrowthEnabled(data.class.growthEnabled ?? false);
       setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
       const loginToday = getTodayInSeoul();
       setEmotionDate(loginToday);
-      setActiveTab('voyage');
+      setActiveTab('emotion');
       // 인증이 끝났으면 셸부터 즉시 보여준다. 카드별 데이터는 각자 준비되는 대로 채운다.
       setStudentName(data.student.name);
       void loadMyFeed(loginToday).catch(() => null);
       void loadBadgeProfile();
       void loadRelationshipStatus();
-      void loadVoyageSummary();
       setMessage('로그인 되었습니다.');
       clearNoticeLater();
     } catch (err) {
@@ -529,7 +518,6 @@ export default function StudentPage() {
       clearNoticeLater();
     } finally {
       setLoginLoading(false);
-      setBootLoading(false);
     }
   };
 
@@ -601,13 +589,11 @@ export default function StudentPage() {
         body: JSON.stringify({ emotionType, content })
       });
       setMyFeed(data.feed);
-      void loadVoyageSummary();
-      // 저장 라우트가 이미 뱃지·연료를 지급하고 새 뱃지를 돌려준다 — 여기서 바로 보여준다.
+      // 저장 라우트가 돌려준 새 뱃지를 바로 보여준다.
       // 아래 claim은 그 지급이 실패했을 때를 위한 안전망이라, 보통은 빈 목록이 온다.
       handleNewBadges(data.newBadges ?? []);
       void claimReward('emotion', data.feed.id).then((reward) => {
         handleNewBadges(reward.newBadges ?? []);
-        void loadVoyageSummary();
       }).catch(() => null);
       setMessage('감정 피드를 작성했습니다.');
       clearNoticeLater();
@@ -692,10 +678,8 @@ export default function StudentPage() {
       closeCompose();
       // 저장 라우트가 돌려준 새 뱃지를 바로 보여준다(claim은 실패 대비 안전망).
       handleNewBadges(letterData.newBadges ?? []);
-      void loadVoyageSummary();
       void claimReward('letter', letterData.letter.id).then((reward) => {
         handleNewBadges(reward.newBadges ?? []);
-        void loadVoyageSummary();
       }).catch(() => null);
       setLetterMsg('편지를 보냈습니다.');
       setSentLoaded(false);
@@ -774,7 +758,6 @@ export default function StudentPage() {
       );
       setEvalDetail((prev) => prev ? { ...prev, eval_reflections: [d.reflection] } : prev);
       setReflectionText('');
-      void loadVoyageSummary();
       handleNewBadges(d.newBadges ?? []);
       setEvalModalMsg('성찰일기를 저장했습니다.');
       clearEvalModalNotice();
@@ -807,8 +790,10 @@ export default function StudentPage() {
 
   const onLogout = async () => {
     await api('/api/auth/student/logout', { method: 'POST' });
+    badgeProfileRequest.current?.abort();
+    badgeProfileRequest.current = null;
     setStudentName('');
-    setActiveTab('voyage');
+    setActiveTab('emotion');
     setEmotionDate(getTodayInSeoul());
     setMyFeed(null);
     setEvalReports([]);
@@ -828,33 +813,26 @@ export default function StudentPage() {
     setComposeContent('');
     setStudentTitle('별빛 새싹');
     setStudentBadgeCount(0);
-    setVoyageSummary(null);
+    setBadgeStats({ emotionCount: 0, reflectionCount: 0, letterSentCount: 0 });
     setBadgePopupQueue([]);
     setMessage('로그아웃 되었습니다.');
     clearNoticeLater();
   };
 
   const loadBadgeProfile = async () => {
+    if (badgeProfileRequest.current) return;
+    const controller = new AbortController();
+    badgeProfileRequest.current = controller;
     try {
-      const d = await api<{
-        badgeCount: number;
-        title: string;
-        stats: { emotionCount: number; reflectionCount: number; letterSentCount: number };
-      }>('/api/badges/me');
+      const d = await api<BadgeProfile>('/api/badges/me', { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setStudentBadgeCount(d.badgeCount);
       setStudentTitle(d.title);
       if (d.stats) setBadgeStats(d.stats);
     } catch {
-      // 무시
-    }
-  };
-
-  const loadVoyageSummary = async () => {
-    try {
-      const d = await api<VoyageSummary>('/api/voyage/summary');
-      setVoyageSummary({ totalFuel: d.totalFuel, destination: d.destination });
-    } catch {
-      setVoyageSummary(null);
+      // 배지 요약은 다음 접속 때 다시 불러옵니다.
+    } finally {
+      if (badgeProfileRequest.current === controller) badgeProfileRequest.current = null;
     }
   };
 
@@ -882,12 +860,11 @@ export default function StudentPage() {
       try {
         const data = await api<{
           student: { id: string; name: string; studentNumber: number };
-          class: { id: string; lettersEnabled: boolean; growthEnabled?: boolean; evalFeedbackEnabled: boolean };
+          class: { id: string; lettersEnabled: boolean; evalFeedbackEnabled: boolean };
         }>('/api/auth/student/me');
         if (cancelled) return;
 
         setLettersEnabled(data.class.lettersEnabled ?? true);
-        setGrowthEnabled(data.class.growthEnabled ?? false);
         setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
         const loginToday = getTodayInSeoul();
         setEmotionDate(loginToday);
@@ -896,7 +873,6 @@ export default function StudentPage() {
         void loadMyFeed(loginToday).catch(() => null);
         void loadBadgeProfile();
         void loadRelationshipStatus();
-        void loadVoyageSummary();
       } catch {
         // 유효한 세션이 없으면 로그인 화면을 표시한다.
       } finally {
@@ -958,7 +934,6 @@ export default function StudentPage() {
       handleNewBadges(badges);
       if (badges.length > 0) {
         void loadBadgeProfile();
-        void loadVoyageSummary();
       }
     });
     // 로그인 직후 한 번만 이전 실패분을 복구한다.
@@ -976,24 +951,6 @@ export default function StudentPage() {
   };
 
   const isLoggedIn = Boolean(studentName);
-
-  // 우주선 로딩 표시 — 새로고침 세션복원 화면과 로그인 카드 안에서 재사용
-  const rocketLoading = (
-    <>
-      <div style={{ position: 'relative', height: 72, marginBottom: 8 }}>
-        <div style={{ fontSize: 52, lineHeight: 1, display: 'inline-block', animation: 'voyage-boot-float 1.2s ease-in-out infinite' }}>
-          🚀
-          <span aria-hidden="true" style={{ position: 'absolute', left: '50%', bottom: -4, transform: 'translateX(-50%)', fontSize: 20, animation: 'voyage-boot-exhaust 0.6s ease-in-out infinite' }}>✨</span>
-        </div>
-      </div>
-      <p style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 800, color: '#4f46e5' }}>별빛 여행권 확인 중…</p>
-      <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>잠시만 기다려 주세요, 곧 출발해요!</p>
-      <style>{`
-        @keyframes voyage-boot-float { 0%,100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-10px) rotate(-8deg); } }
-        @keyframes voyage-boot-exhaust { 0%,100% { opacity: 0.4; transform: translateX(-50%) scale(0.8); } 50% { opacity: 1; transform: translateX(-50%) scale(1.15); } }
-      `}</style>
-    </>
-  );
 
   return (
     <main className={`grid${isLoggedIn ? ` dashboard-layout student-dashboard-layout${sidebarCollapsed ? ' sidebar-collapsed' : ''}` : ''}`} style={{ gap: 16 }}>
@@ -1085,47 +1042,6 @@ export default function StudentPage() {
 
           <div style={{ width: 1, height: 32, background: '#c7d2fe', flexShrink: 0 }} />
 
-          {voyageSummary && (
-            <>
-              <button
-                type="button"
-                aria-label="별빛여행 탭 열기"
-                onClick={() => setActiveTab('voyage')}
-                style={{
-                  width: 'auto',
-                  minHeight: 0,
-                  flexShrink: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '5px 10px',
-                  borderRadius: 12,
-                  color: '#312e81',
-                  textDecoration: 'none',
-                  background: 'rgba(255,255,255,0.62)',
-                  border: '1px solid rgba(165,180,252,0.7)',
-                  boxShadow: 'none',
-                  textAlign: 'left',
-                }}
-              >
-                <span aria-hidden="true" style={{ fontSize: 25 }}>
-                  {voyageSummary.destination?.emoji ?? '🌟'}
-                </span>
-                <div>
-                  <p style={{ margin: 0, fontSize: 10, color: '#6366f1', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                    {voyageSummary.destination ? '현재 향하는 곳' : '우주여행 완주'}
-                  </p>
-                  <p style={{ margin: '1px 0 0', fontSize: 13, fontWeight: 800, color: '#1e1b4b', whiteSpace: 'nowrap' }}>
-                    {voyageSummary.destination
-                      ? `${voyageSummary.destination.name} · ⛽ ${voyageSummary.destination.remainingFuel} 필요`
-                      : `모든 별 도착 · ⛽ ${voyageSummary.totalFuel}`}
-                  </p>
-                </div>
-              </button>
-              <div style={{ width: 1, height: 32, background: '#c7d2fe', flexShrink: 0 }} />
-            </>
-          )}
-
           <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
             <div style={{
               minWidth: 70,
@@ -1176,7 +1092,7 @@ export default function StudentPage() {
       {/* 새로고침 세션복원 중(로그인 카드가 없는 상태) — 단독 로딩 카드 */}
       {sessionChecking && (
         <section className="card" style={{ textAlign: 'center', padding: '44px 24px' }}>
-          {rocketLoading}
+          <p style={{ margin: 0, color: '#64748b' }}>학생 정보를 확인하고 있어요.</p>
         </section>
       )}
 
@@ -1184,34 +1100,25 @@ export default function StudentPage() {
         <section className="card auth-login-shell">
           <AuthIllustration role="student" />
           <div className="auth-form-panel">
-          {bootLoading ? (
-            /* 로그인 중 데이터 로딩 — 다음 페이지로 넘어가지 않고 로그인 카드 안에서 표시 */
-            <div style={{ textAlign: 'center', padding: '28px 0' }}>
-              {rocketLoading}
+            <div className="auth-form-heading">
+              <span>✦</span>
+              <div><h2>학생 로그인</h2><p>오늘의 별빛 기록을 시작해요.</p></div>
             </div>
-          ) : (
-            <>
-              <div className="auth-form-heading">
-                <span>✦</span>
-                <div><h2>학생 로그인</h2><p>오늘의 별빛 기록을 시작해요.</p></div>
+            <form className="grid" onSubmit={onLogin}>
+              <div>
+                <label>학급코드</label>
+                <input name="classCode" placeholder="예: 1234" required maxLength={6} inputMode="numeric" pattern="[0-9]{1,6}" />
               </div>
-              <form className="grid" onSubmit={onLogin}>
-                <div>
-                  <label>학급코드</label>
-                  <input name="classCode" placeholder="예: 1234" required maxLength={6} inputMode="numeric" pattern="[0-9]{1,6}" />
-                </div>
-                <div>
-                  <label>이름</label>
-                  <input name="name" placeholder="김마음" required />
-                </div>
-                <div>
-                  <label>비밀번호</label>
-                  <input name="password" type="password" placeholder="••••" required maxLength={4} inputMode="numeric" pattern="[0-9]{4}" />
-                </div>
-                <SubmitButton loading={loginLoading} idleText="로그인" />
-              </form>
-            </>
-          )}
+              <div>
+                <label>이름</label>
+                <input name="name" placeholder="김마음" required />
+              </div>
+              <div>
+                <label>비밀번호</label>
+                <input name="password" type="password" placeholder="••••" required maxLength={4} inputMode="numeric" pattern="[0-9]{4}" />
+              </div>
+              <SubmitButton loading={loginLoading} idleText="로그인" />
+            </form>
           </div>
         </section>
       )}
@@ -1238,12 +1145,8 @@ export default function StudentPage() {
             <p className="dashboard-sidebar-mode">학생 대시보드</p>
             <Tabs
               items={[
-                { key: 'voyage', label: '별빛여행', icon: '🚀' },
                 { key: 'emotion', label: '마음일기', icon: '💜' },
                 { key: 'learning', label: '배움성찰', icon: '📚' },
-                // 성장로그는 선생님이 학급설정에서 켠 학급에만 보입니다.
-                ...(growthEnabled ? [{ key: 'growth', label: '성장로그', icon: '🌱' }] : []),
-                { key: 'groupProject', label: '프로젝트', icon: '🧩' },
                 { key: 'starBoard', label: '별빛보드', icon: '🗂️' },
                 // 평가피드백은 관리자 선생님의 학급에만 보입니다(lib/features.ts).
                 ...(evalFeedbackEnabled ? [{ key: 'eval', label: '포트폴리오', icon: '📝' }] : []),
@@ -1256,7 +1159,7 @@ export default function StudentPage() {
               ]}
               value={activeTab}
               onChange={(key) => {
-                setActiveTab(key as 'voyage' | 'emotion' | 'learning' | 'growth' | 'groupProject' | 'starBoard' | 'eval' | 'relationship' | 'letters');
+                setActiveTab(key as 'emotion' | 'learning' | 'starBoard' | 'eval' | 'relationship' | 'letters');
                 if (key === 'eval' && !evalReportsLoaded) loadEvalReports();
                 if (key === 'relationship' && !relationshipLoaded) loadRelationshipStatus();
                 if (key === 'letters') {
@@ -1273,8 +1176,6 @@ export default function StudentPage() {
               </div>
             </div>
           </aside>
-
-          {activeTab === 'voyage' && <VoyageContent />}
 
           {activeTab === 'emotion' && (
             <section className="card">
@@ -1660,9 +1561,7 @@ export default function StudentPage() {
 
           {activeTab === 'learning' && <LearningContent />}
 
-          {growthEnabled && activeTab === 'growth' && <GrowthContent />}
 
-          {activeTab === 'groupProject' && <GroupProjectStudentPanel studentName={studentName} />}
           {activeTab === 'starBoard' && <StarboardPanel kind="student" />}
 
           {evalFeedbackEnabled && activeTab === 'eval' && (

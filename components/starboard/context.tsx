@@ -2,12 +2,13 @@
 
 /**
  * SbProvider — 별빛보드 화면 공용 환경
- * 교사/학생 어느 세션으로 API를 부를지(X-GP-Actor 헤더, 모둠 프로젝트와 같은 어댑터)와
+ * 교사/학생 어느 세션으로 API를 부를지와
  * 삭제 확인 창, 화면 이동(원본의 페이지 링크를 탭 안의 내부 상태로 바꾼 것)을 하위 컴포넌트에 나눠 줍니다.
  */
 import { createContext, ReactNode, useCallback, useContext, useMemo } from 'react';
 import { useConfirm } from '@/components/ui/useConfirm';
 import type { Tab } from './BoardSettings';
+import { STARBOARD_ACTOR_HEADER } from '@/lib/starboard/actor-header';
 import { api as teacherApi, studentApi } from '@/lib/api-client';
 
 /** 원본 URL 경로에 대응하는 화면 */
@@ -56,7 +57,7 @@ export function SbProvider({ kind, go, children }: { kind: 'teacher' | 'student'
         return await base<T>(`/api/starboard${url}`, {
           ...init,
           signal: init?.signal ?? controller?.signal,
-          headers: { ...(init?.headers ?? {}), 'X-GP-Actor': kind },
+          headers: { ...(init?.headers ?? {}), [STARBOARD_ACTOR_HEADER]: kind },
         });
       } catch (e) {
         if (controller?.signal.aborted) throw new Error(kind === 'teacher' ? TIMEOUT_TEACHER : TIMEOUT_STUDENT);

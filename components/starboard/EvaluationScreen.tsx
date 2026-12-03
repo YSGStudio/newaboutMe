@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import Notice from '@/components/ui/Notice';
-import { useLoad } from '@/components/group-project/ui';
+import { useLoad } from '@/components/starboard/useLoad';
 import type { Criterion } from '@/lib/starboard/criteria';
 import { formatKST } from '@/lib/starboard/datetime';
 import type { BoardView } from '@/lib/starboard/types';

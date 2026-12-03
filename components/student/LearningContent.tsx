@@ -98,7 +98,7 @@ type Detail = {
 type SubmitResult = { submitted: boolean; detail: Detail };
 type RewardResult = { newBadges: { badge: { name: string } }[] };
 
-/** 제출이 끝났으면 연료·뱃지 소식을, 아니면 기본 문구를 돌려준다. */
+/** 제출이 끝났으면 뱃지 소식을, 아니면 기본 문구를 돌려준다. */
 const rewardMessage = (result: SubmitResult, fallback: string) => {
   if (result.submitted) return '성찰을 냈어요! 보상을 확인하고 있어요…';
   return fallback;
@@ -225,7 +225,7 @@ export default function LearningContent() {
       const names = (reward.newBadges ?? []).map((item) => item.badge.name);
       setModalMsg(names.length > 0
         ? `성찰을 냈어요! 새 뱃지를 받았어요 — ${names.join(', ')} 🏅`
-        : '성찰을 냈어요! 별빛 연료가 쌓였어요 ⛽');
+        : '성찰을 냈어요!');
     }).catch(() => {
       // 저장은 이미 성공했다. 보상은 같은 sourceId로 안전하게 재시도할 수 있으므로
       // 저장 오류처럼 보이지 않게 하고 다음 활동 갱신에 맡긴다.
@@ -291,7 +291,7 @@ export default function LearningContent() {
       // 다 고쳤으면 읽기 화면으로 돌아간다.
       setEditing(false);
 
-      // 성찰을 내면 별빛 여행 연료와 별빛 퀘스트 뱃지가 함께 쌓입니다.
+      // 제출이 끝나면 뱃지 보상을 확인합니다.
       setModalMsg(rewardMessage(result, '성찰을 저장했어요.'));
     } catch (err) {
       setModalError((err as Error).message);
@@ -323,7 +323,7 @@ export default function LearningContent() {
       const result = await api<SubmitResult>(`/api/learning/my/${detail.activity.id}/files`, { method: 'POST', body: form });
       applyDetail(result.detail);
       claimLearningReward(result);
-      // 결과물이 마지막 조건이었다면 이때 제출이 끝나고 연료·뱃지가 쌓인다.
+      // 결과물이 마지막 조건이었다면 이때 제출이 끝나고 뱃지 보상을 확인합니다.
       setModalMsg(rewardMessage(result, '결과물을 올렸어요.'));
     } catch (err) {
       setModalError((err as Error).message);

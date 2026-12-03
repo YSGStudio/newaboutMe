@@ -3,8 +3,7 @@
 /**
  * ClassSettings — "학급설정" 탭 내용
  * 선택한 학급의 규칙을 교사가 직접 조정합니다.
- * - 별빛메일 · 별빛여행(우리 반 항해 지도) · 성장로그: 학급 기능 on/off
- * - 성장로그: 학생 행동 돌아보기 문항을 학급별로 켜고 끄고 고치고 추가(GrowthBehaviorSettings)
+ * - 별빛메일: 학급 기능 on/off
  * - 뱃지: 어떤 뱃지를 학급에서 사용할지 on/off
  * - 별빛 캐릭터: 5단계 별빛 캐릭터(예: 별빛 새싹~전설)의 이름과 달성 기준(필요 뱃지 개수) 편집
  * classId를 prop으로 받아 해당 학급의 설정을 불러오고 저장합니다.
@@ -14,7 +13,6 @@ import { ACTIVE_BADGES } from '@/lib/badges';
 import Notice from '@/components/ui/Notice';
 import Tabs from '@/components/ui/Tabs';
 import StudentRoster from '@/components/teacher/StudentRoster';
-import GrowthBehaviorSettings from '@/components/teacher/GrowthBehaviorSettings';
 import { api } from '@/lib/api-client';
 
 const DEFAULT_TITLES = [
@@ -31,7 +29,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   letter: '별빛메일',
 };
 
-type SettingSection = 'classes' | 'roster' | 'letters' | 'voyage' | 'growth' | 'badges' | 'titles';
+type SettingSection = 'classes' | 'roster' | 'letters' | 'badges' | 'titles';
 
 type Props = {
   classId: string;
@@ -39,12 +37,6 @@ type Props = {
   lettersEnabled?: boolean;
   lettersToggling?: boolean;
   onToggleLetters?: () => void;
-  voyageMapEnabled?: boolean;
-  voyageMapToggling?: boolean;
-  onToggleVoyageMap?: () => void;
-  growthEnabled?: boolean;
-  growthToggling?: boolean;
-  onToggleGrowth?: () => void;
   onOpenClassManagement?: () => void;
   /** 학급 관리 화면을 이 안에서 그린다. 다른 섹션처럼 페이지를 벗어나지 않게 하려는 것. */
   renderClassManagement?: () => ReactNode;
@@ -52,7 +44,7 @@ type Props = {
   onRosterChanged?: () => void;
 };
 
-export default function ClassSettings({ classId, initialSection = 'roster', lettersEnabled = false, lettersToggling = false, onToggleLetters, voyageMapEnabled = false, voyageMapToggling = false, onToggleVoyageMap, growthEnabled = false, growthToggling = false, onToggleGrowth, onOpenClassManagement, onRosterChanged, renderClassManagement }: Props) {
+export default function ClassSettings({ classId, initialSection = 'roster', lettersEnabled = false, lettersToggling = false, onToggleLetters, onOpenClassManagement, onRosterChanged, renderClassManagement }: Props) {
   const [activeSection, setActiveSection] = useState<SettingSection>(initialSection);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
@@ -160,8 +152,6 @@ export default function ClassSettings({ classId, initialSection = 'roster', lett
           { key: 'classes', label: '학급관리', icon: '🏫' },
           { key: 'roster', label: '학생명단', icon: '🧑‍🚀' },
           { key: 'letters', label: '별빛메일', icon: '💌' },
-          { key: 'voyage', label: '별빛여행', icon: '🚀' },
-          { key: 'growth', label: '성장로그', icon: '🌱' },
           { key: 'badges', label: '뱃지설정', icon: '🏅' },
           { key: 'titles', label: '별빛단계', icon: '✨' },
         ]}
@@ -199,41 +189,6 @@ export default function ClassSettings({ classId, initialSection = 'roster', lett
             onToggle={onToggleLetters}
           />
         </section>
-      )}
-
-      {/* ── 별빛여행 설정 ── */}
-      {activeSection === 'voyage' && (
-        <section className="card" style={{ boxShadow: 'var(--shadow-sm)' }}>
-          <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>별빛여행 설정</h3>
-          <p className="hint" style={{ margin: '0 0 16px' }}>학생 별빛여행 화면에 표시할 항목을 설정합니다.</p>
-          <FeatureToggle
-            title="우리 반 항해 지도"
-            hint="켜면 학생이 같은 반 친구들의 우주선 위치를 이름과 함께 봅니다. 연료 숫자는 표시하지 않습니다."
-            label="우리 반 항해 지도"
-            enabled={voyageMapEnabled}
-            toggling={voyageMapToggling}
-            onToggle={onToggleVoyageMap}
-          />
-        </section>
-      )}
-
-      {/* ── 성장로그 설정 ── */}
-      {activeSection === 'growth' && (
-        <>
-          <section className="card" style={{ boxShadow: 'var(--shadow-sm)' }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>성장로그 설정</h3>
-            <p className="hint" style={{ margin: '0 0 16px' }}>학생이 한 주를 돌아보며 아래 행동을 체크하고 성찰일기를 씁니다.</p>
-            <FeatureToggle
-              title="성장로그 사용"
-              hint="켜면 학생 화면에 '성장로그' 탭이 보입니다. 꺼도 쌓인 기록은 지워지지 않습니다."
-              label="성장로그"
-              enabled={growthEnabled}
-              toggling={growthToggling}
-              onToggle={onToggleGrowth}
-            />
-          </section>
-          <GrowthBehaviorSettings classId={classId} />
-        </>
       )}
 
       {/* ── 뱃지 설정 ── */}

@@ -20,7 +20,6 @@ export async function GET() {
       className: auth.student.classes.class_name,
       classCode: auth.student.classes.class_code,
       lettersEnabled: auth.student.classes.letters_enabled,
-      growthEnabled: auth.student.classes.growth_enabled === true,
       evalFeedbackEnabled,
     },
   });

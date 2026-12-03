@@ -36,10 +36,10 @@ export async function POST(req: Request) {
   if (!exists) return NextResponse.json({ error: '보상 대상을 찾을 수 없어요.' }, { status: 404 });
 
   const newBadges = kind === 'emotion'
-    ? await rewardStudentAction(auth.student.id, 'emotion_save', 'emotion_feed', sourceId, '감정 기록')
+    ? await rewardStudentAction(auth.student.id, 'emotion_save', '감정 기록')
     : kind === 'letter'
-      ? await rewardStudentAction(auth.student.id, 'mail_send', 'letter', sourceId, '편지')
-      : await rewardStudentAction(auth.student.id, 'reflection_save', 'reflection', sourceId, '배움성찰');
+      ? await rewardStudentAction(auth.student.id, 'mail_send', '편지')
+      : await rewardStudentAction(auth.student.id, 'reflection_save', '배움성찰');
 
   return NextResponse.json({ newBadges });
 }

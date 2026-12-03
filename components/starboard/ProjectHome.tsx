@@ -7,7 +7,7 @@
  */
 import { useEffect } from 'react';
 import Notice from '@/components/ui/Notice';
-import { useLoad } from '@/components/group-project/ui';
+import { useLoad } from '@/components/starboard/useLoad';
 import { COLUMN_PALETTE } from '@/lib/starboard/columns';
 import { formatKST } from '@/lib/starboard/datetime';
 import { AVATAR_PAIRS, initials } from '@/lib/starboard/visual';

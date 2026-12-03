@@ -20,7 +20,6 @@ import {
   WATCH_RULES,
   WatchReasonCode,
 } from '@/lib/class-dashboard';
-import { GROWTH_WATCH_RULES } from '@/lib/growth/insights';
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -46,9 +45,6 @@ export type ClassDashboardData = {
   participation: {
     emotionRate: number;
     learningRate: number | null;
-    /** 성장로그 — 학급에서 켰을 때만 값이 있다(이번 주 목표 설정률·성찰 완료율). */
-    growthGoalRate?: number | null;
-    growthReflectRate?: number | null;
   };
   latestActivity: { id: string; title: string; subject: string } | null;
   activityProgress: Array<{
@@ -67,17 +63,14 @@ export type ClassDashboardData = {
 
 export default function ClassDashboard({
   classId,
-  initialData = null,
   onNavigate,
 }: {
   classId: string;
-  /** 부트스트랩이 함께 실어 준 첫 데이터. 있으면 마운트 직후 왕복 없이 바로 그린다. */
-  initialData?: ClassDashboardData | null;
   /** 학생 칩을 눌렀을 때 — 성장리포트 탭으로 넘겨 상세를 열게 합니다. */
-  onNavigate?: (tab: 'feed' | 'growth' | 'learning' | 'letters') => void;
+  onNavigate?: (tab: 'feed' | 'learning' | 'letters') => void;
 }) {
-  const [data, setData] = useState<ClassDashboardData | null>(initialData);
-  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState<ClassDashboardData | null>(null);
+  const [loading, setLoading] = useState(Boolean(classId));
   const [error, setError] = useState('');
 
   /** silent=true는 15초 폴링용 — 새로고침 아이콘을 돌리지 않고 실패해도 조용히 넘어간다. */
@@ -100,27 +93,9 @@ export default function ClassDashboard({
     }
   };
 
-  const [loadedClassId, setLoadedClassId] = useState(initialData ? classId : '');
-  // 부트스트랩이 이 학급의 스냅샷을 이미 내려준 첫 마운트에서는 같은 무거운
-  // 집계를 곧바로 한 번 더 실행하지 않는다. 다음 폴링부터 최신값을 맞춘다.
-  const initialDataClassId = useState(() => initialData ? classId : '')[0];
-
-  // 이 컴포넌트는 대시보드 탭에서만 렌더되므로 탭을 옮겼다 돌아올 때마다 다시 마운트되고,
-  // 그때 state가 initialData(= 로그인 시점 부트스트랩 스냅샷)로 되돌아간다.
-  // 예전에는 여기서 "부트스트랩이 줬으니 부르지 않는다"며 요청을 건너뛰어,
-  // 탭을 오갈 때마다 로그인 시점의 숫자가 다시 올라왔다.
-  //
-  //   같은 학급으로 다시 들어온 것 → 보던 숫자를 그대로 두고 조용히 최신값으로 맞춘다
-  //   학급을 바꾼 것             → 로딩 표시를 켜고 새로 그린다
-  //
-  // 첫 마운트에서도 배경 요청이 한 번 나가지만, 화면은 스냅샷으로 이미 채워져 있으므로
-  // 부트스트랩이 없애려던 "첫 화면 왕복 대기"는 그대로 없는 상태다.
   useEffect(() => {
     if (!classId) return;
-    const sameClass = classId === loadedClassId;
-    setLoadedClassId(classId);
-    if (classId === initialDataClassId && sameClass) return;
-    load(sameClass);
+    load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classId]);
 
@@ -201,13 +176,6 @@ export default function ClassDashboard({
               <div className="class-dashboard-bars">
                 <ParticipationBar label="마음 기록" value={data.participation.emotionRate} />
                 <ParticipationBar label="최근 배움성찰" value={data.participation.learningRate} />
-                {/* 성장로그를 켠 학급에서만 보인다 */}
-                {data.participation.growthGoalRate != null && (
-                  <ParticipationBar label="이번 주 목표 설정" value={data.participation.growthGoalRate} />
-                )}
-                {data.participation.growthReflectRate != null && (
-                  <ParticipationBar label="이번 주 성찰 완료" value={data.participation.growthReflectRate} />
-                )}
               </div>
             </div>
           </section>
@@ -226,11 +194,6 @@ export default function ClassDashboard({
               <button type="button" onClick={() => onNavigate?.('feed')}>
                 <span aria-hidden="true">💜</span><span><strong>오늘 마음 기록</strong><small>학급 마음피드 바로 확인</small></span><b>{kpi.recordedToday}/{kpi.totalStudents}</b><i aria-hidden="true">›</i>
               </button>
-              {data.participation.growthReflectRate != null && (
-                <button type="button" onClick={() => onNavigate?.('growth')}>
-                  <span aria-hidden="true">🌱</span><span><strong>성장로그</strong><small>이번 주 체크·점수 확인</small></span><b>{data.participation.growthReflectRate}%</b><i aria-hidden="true">›</i>
-                </button>
-              )}
             </div>
           </section>
         </div>
@@ -269,7 +232,7 @@ export default function ClassDashboard({
           <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>살펴볼 학생</h3>
           <p className="hint" style={{ margin: '0 0 12px' }}>
             기록이 {WATCH_RULES.silentDays}일 이상 없거나, 부정 감정이 {WATCH_RULES.heavyStreak}회 이어지거나,
-            교우관계·배움성찰·성장로그(자기평가 평균 {GROWTH_WATCH_RULES.lowAverage}점 이하, 지난주 성찰을 시작하고 못 끝냄)에서
+            교우관계·배움성찰에서
             신호가 있는 학생을 자동으로 모았습니다.
             판단을 대신하지 않으니 참고 자료로만 봐주세요.
           </p>

@@ -25,20 +25,18 @@ import RefreshButton from "@/components/ui/RefreshButton";
 import Tabs from "@/components/ui/Tabs";
 import StatsDashboard from "@/components/teacher/StatsDashboard";
 import RelationshipDashboard from "@/components/teacher/RelationshipDashboard";
-import ClassDashboard, { type ClassDashboardData } from "@/components/teacher/ClassDashboard";
+import ClassDashboard from "@/components/teacher/ClassDashboard";
 import { canSeeEvalFeedback } from "@/lib/features";
 import EvalDashboard from "@/components/teacher/EvalDashboard";
 import LearningDashboard from "@/components/teacher/LearningDashboard";
 import ClassSettings from "@/components/teacher/ClassSettings";
-import GrowthClassBoard from "@/components/teacher/GrowthClassBoard";
 import OperatorDashboard from "@/components/teacher/OperatorDashboard";
-import VoyageDashboard from "@/components/teacher/VoyageDashboard";
 import LoginNoticeModal from "@/components/teacher/LoginNoticeModal";
 import LetterThreads from "@/components/teacher/LetterThreads";
-import GroupProjectTeacherPanel from "@/components/group-project/TeacherPanel";
 import StarboardPanel from "@/components/starboard/StarboardPanel";
 import { formatDateInSeoul } from "@/lib/date";
 import { api } from "@/lib/api-client";
+import { STARBOARD_ACTOR_HEADER } from "@/lib/starboard/actor-header";
 import type { Criterion } from "@/lib/starboard/criteria";
 import usePoll from "@/lib/use-poll";
 import {
@@ -78,10 +76,6 @@ type ClassItem = {
   section: number;
   class_code: string;
   letters_enabled: boolean;
-  /** 우리 반 항해 지도 — 학생이 친구들의 우주선 위치를 볼 수 있는지. */
-  voyage_map_enabled: boolean;
-  /** 이번 주 성장로그 — 학생 화면에 탭을 보일지(기본 꺼짐). */
-  growth_enabled: boolean;
 };
 
 type StudentItem = {
@@ -130,21 +124,18 @@ export default function TeacherPage() {
     | "dashboard"
     | "class"
     | "feed"
-    | "growth"
     | "learning"
-    | "groupProject"
     | "starBoard"
     | "eval"
     | "stats"
     | "ai"
     | "relationship"
     | "letters"
-    | "voyage"
     | "settings"
     | "operator"
   >("dashboard");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<"roster" | "letters" | "voyage" | "growth" | "badges" | "titles">("roster");
+  const [settingsSection, setSettingsSection] = useState<"roster" | "letters" | "badges" | "titles">("roster");
 
   // 교사 역할 정보
   const [teacherRole, setTeacherRole] = useState<TeacherRole>("general");
@@ -157,8 +148,6 @@ export default function TeacherPage() {
 
   // AI 분석 사용량 (헤더 배지)
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
-  // 부트스트랩이 함께 실어 준 첫 대시보드. 대시보드가 스스로 다시 부르지 않도록 넘긴다.
-  const [bootstrapDashboard, setBootstrapDashboard] = useState<ClassDashboardData | null>(null);
   const [bootstrapped, setBootstrapped] = useState(false);
   // 부트스트랩이 도는 동안 로그인 화면에 안내를 띄운다.
   const [bootstrapping, setBootstrapping] = useState(false);
@@ -179,7 +168,7 @@ export default function TeacherPage() {
   const loadStarboardCriteria = useCallback(() => {
     if (criteriaRequest.current) return criteriaRequest.current;
     const request = api<{ criteria: Criterion[] }>("/api/starboard/criteria", {
-      headers: { "X-GP-Actor": "teacher" },
+      headers: { [STARBOARD_ACTOR_HEADER]: "teacher" },
       cache: "no-store",
     }).then((data) => data.criteria);
     criteriaRequest.current = request;
@@ -435,10 +424,10 @@ export default function TeacherPage() {
     }
   };
 
-  /** 학급 기능(별빛메일 · 우리 반 항해 지도 · 성장로그)을 켜고 끈다. */
+  /** 학급 기능(별빛메일)을 켜고 끈다. */
   const onToggleClassFeature = async (
     classId: string,
-    feature: "letters_enabled" | "voyage_map_enabled" | "growth_enabled",
+    feature: "letters_enabled",
     current: boolean
   ) => {
     const next = !current;
@@ -480,11 +469,7 @@ export default function TeacherPage() {
     []
   );
 
-  // 첫 진입은 부트스트랩 한 번으로 끝낸다.
-  // 예전에는 classes·role·usage를 각각 부르고, 학급 목록이 와야 대시보드를 불러
-  // 브라우저 왕복이 5회였다. 인증(getUser + 프로필 조회)도 요청마다 반복됐다.
-  // 데이터를 다 받은 뒤에야 대시보드로 넘어간다.
-  // 화면부터 띄우고 나중에 채우면 빈 카드가 먼저 보였다가 값이 튀어 들어와 어수선하다.
+  // 로그인 후 교사 정보와 학급 목록이 오면 화면을 연다. 대시보드는 자체적으로 불러온다.
   const runBootstrap = useCallback(async () => {
     setBootstrapping(true);
     {
@@ -494,7 +479,6 @@ export default function TeacherPage() {
           classes: ClassItem[];
           selectedClassId: string | null;
           usage: AiUsage;
-          dashboard: ClassDashboardData | null;
         }>("/api/teacher/bootstrap");
 
         setHasTeacherSession(true);
@@ -502,7 +486,6 @@ export default function TeacherPage() {
         setTeacherPaidUntil(data.teacher.paidUntil);
         setAiUsage(data.usage);
         setClasses(data.classes);
-        setBootstrapDashboard(data.dashboard);
 
         if (data.selectedClassId) {
           setSelectedClassId(data.selectedClassId);
@@ -525,14 +508,6 @@ export default function TeacherPage() {
   useEffect(() => {
     runBootstrap();
   }, [runBootstrap]);
-
-  // 첫 대시보드 마운트가 스냅샷을 받아 간 뒤에는 부모에 오래 보관하지 않는다.
-  // 그래야 다른 탭에서 돌아올 때 로그인 시점 스냅샷으로 되돌아가지 않고 최신값을 읽는다.
-  useEffect(() => {
-    if (activeTab === "dashboard" && bootstrapDashboard) {
-      setBootstrapDashboard(null);
-    }
-  }, [activeTab, bootstrapDashboard]);
 
   // 평가피드백은 관리자 계정에만 열려 있다(lib/features.ts).
   const evalFeedbackVisible = canSeeEvalFeedback(teacherRole);
@@ -647,7 +622,6 @@ export default function TeacherPage() {
           }),
         });
         // hasTeacherSession은 부트스트랩이 끝날 때 켜진다.
-        // 미리 켜면 데이터 없는 대시보드가 먼저 보인다.
         await runBootstrap();
       }
       clearNoticeLater();
@@ -791,8 +765,6 @@ export default function TeacherPage() {
                           { key: "classes", label: "학급관리", icon: "🏫" },
                           { key: "roster", label: "학생명단", icon: "🧑‍🚀" },
                           { key: "letters", label: "별빛메일", icon: "💌" },
-                          { key: "voyage", label: "별빛여행", icon: "🚀" },
-                          { key: "growth", label: "성장로그", icon: "🌱" },
                           { key: "badges", label: "뱃지설정", icon: "🏅" },
                           { key: "titles", label: "별빛단계", icon: "✨" },
                         ]}
@@ -1445,23 +1417,10 @@ export default function TeacherPage() {
                   icon: "💜",
                   disabled: isOverClassLimit,
                 },
-                // 이번 주 성장로그 — 학생별 체크·점수. 꺼진 학급에서는 켜는 방법을 안내한다.
-                {
-                  key: "growth",
-                  label: "성장로그",
-                  icon: "🌱",
-                  disabled: isOverClassLimit,
-                },
                 {
                   key: "learning",
                   label: "배움성찰",
                   icon: "📚",
-                  disabled: isOverClassLimit,
-                },
-                {
-                  key: "groupProject",
-                  label: "프로젝트",
-                  icon: "🧩",
                   disabled: isOverClassLimit,
                 },
                 {
@@ -1502,12 +1461,6 @@ export default function TeacherPage() {
                   key: "ai",
                   label: "AI생성",
                   icon: "🤖",
-                  disabled: isOverClassLimit,
-                },
-                {
-                  key: "voyage",
-                  label: "우주여행",
-                  icon: "🚀",
                   disabled: isOverClassLimit,
                 },
                 {
@@ -1697,31 +1650,16 @@ export default function TeacherPage() {
             </section>
           )}
 
-          {activeTab === "growth" && (
-            <GrowthClassBoard
-              key={selectedClassId}
-              classId={selectedClassId}
-              onOpenSettings={() => {
-                setSettingsSection("growth");
-                setActiveTab("settings");
-              }}
-            />
-          )}
-
           {activeTab === "dashboard" && (
             <ClassDashboard
+              key={selectedClassId}
               classId={selectedClassId}
-              initialData={bootstrapDashboard}
               onNavigate={(tab) => setActiveTab(tab)}
             />
           )}
 
           {activeTab === "learning" && (
             <LearningDashboard classId={selectedClassId} loadStarboardCriteria={loadStarboardCriteria} />
-          )}
-
-          {activeTab === "groupProject" && (
-            <GroupProjectTeacherPanel classId={selectedClassId} />
           )}
 
           {activeTab === "starBoard" && (
@@ -1734,12 +1672,6 @@ export default function TeacherPage() {
               students={students}
               onAiUsageChanged={loadAiUsage}
             />
-          )}
-
-          {activeTab === "voyage" && (
-            <section className="card">
-              <VoyageDashboard classId={selectedClassId} />
-            </section>
           )}
 
           {activeTab === "letters" && (
@@ -2129,12 +2061,6 @@ export default function TeacherPage() {
                 lettersEnabled={selectedClass?.letters_enabled}
                 lettersToggling={togglingClassFeature === `${selectedClassId}:letters_enabled`}
                 onToggleLetters={selectedClass ? () => onToggleClassFeature(selectedClass.id, "letters_enabled", selectedClass.letters_enabled) : undefined}
-                voyageMapEnabled={selectedClass?.voyage_map_enabled}
-                voyageMapToggling={togglingClassFeature === `${selectedClassId}:voyage_map_enabled`}
-                onToggleVoyageMap={selectedClass ? () => onToggleClassFeature(selectedClass.id, "voyage_map_enabled", selectedClass.voyage_map_enabled) : undefined}
-                growthEnabled={selectedClass?.growth_enabled}
-                growthToggling={togglingClassFeature === `${selectedClassId}:growth_enabled`}
-                onToggleGrowth={selectedClass ? () => onToggleClassFeature(selectedClass.id, "growth_enabled", selectedClass.growth_enabled) : undefined}
                 onOpenClassManagement={() => setActiveTab("class")}
                 onRosterChanged={() => selectedClassId && loadStudents(selectedClassId)}
                 renderClassManagement={() => renderClassManagement({ hideNav: true })}

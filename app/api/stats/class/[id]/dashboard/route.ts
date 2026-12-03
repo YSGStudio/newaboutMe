@@ -3,7 +3,7 @@ import { requireTeacher } from '@/lib/auth';
 import { buildClassDashboard } from '@/lib/class-dashboard-data';
 
 // 학급 대시보드 (교사 전용)
-// 집계는 lib/class-dashboard-data.ts에 있다 — 부트스트랩 API가 같은 계산을 재사용한다.
+// 로그인 후 대시보드 탭에서 요청할 때 학급 현황을 집계한다.
 
 type Params = { params: { id: string } };
 

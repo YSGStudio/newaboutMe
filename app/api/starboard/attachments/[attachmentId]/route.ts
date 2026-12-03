@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { requireActor } from '@/lib/group-project/actor';
+import { requireActor } from '@/lib/starboard/actor';
 import { requireCardWriter } from '@/lib/starboard/access';
 import { removeStoragePaths } from '@/lib/starboard/storage';
 import { dbFail, isUuid, notFoundResponse } from '@/lib/starboard/http';

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { requireActor } from '@/lib/group-project/actor';
+import { requireActor } from '@/lib/starboard/actor';
 import { requireColumnTeacher } from '@/lib/starboard/access';
 import { dbFail, readJson } from '@/lib/starboard/http';
 import { isNoticeColumn, orderColumns } from '@/lib/starboard/columns';

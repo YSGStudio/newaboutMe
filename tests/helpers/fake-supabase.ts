@@ -7,14 +7,6 @@ type Row = Record<string, unknown>;
 
 /** 자식 테이블 → 부모 테이블 FK */
 const PARENT: Record<string, Record<string, string>> = {
-  gp_projects: { gp_topics: 'topic_id' },
-  gp_topics: { classes: 'class_id' },
-  gp_project_members: { students: 'student_id', gp_projects: 'project_id' },
-  gp_project_leaders: { students: 'student_id' },
-  gp_topic_leaders: { students: 'student_id' },
-  gp_task_attachments: { gp_tasks: 'task_id' },
-  gp_notice_comments: { gp_notices: 'notice_id' },
-  gp_tasks: { gp_projects: 'project_id' },
   // 실제 DB의 FK와 같다 — requireStudentSession·requireTeacherSubmission이 한 번에 읽는 관계
   student_sessions: { students: 'student_id' },
   students: { classes: 'class_id' },
@@ -23,8 +15,6 @@ const PARENT: Record<string, Record<string, string>> = {
 
 /** 부모 테이블 → 자식 목록 FK */
 const CHILD: Record<string, Record<string, string>> = {
-  gp_tasks: { gp_task_assignees: 'task_id' },
-  weekly_growth: { weekly_goals: 'weekly_growth_id' },
 };
 
 type Embed = { table: string; inner: boolean; children: Embed[] };

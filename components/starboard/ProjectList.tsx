@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 import Notice from '@/components/ui/Notice';
-import { useLoad } from '@/components/group-project/ui';
+import { useLoad } from '@/components/starboard/useLoad';
 import type { Project } from '@/lib/starboard/types';
 import { SUBJECT_LIST } from '@/lib/subjects';
 import { json, useSb } from './context';

@@ -16,7 +16,7 @@ import { getOpenAIClient, GROWTH_REPORT_MODEL } from './openaiClient';
 
 export class InsufficientDataError extends Error {
   constructor() {
-    super('분석할 데이터가 충분하지 않습니다. (감정 기록·배움성찰·성장로그가 모두 없음)');
+    super('분석할 데이터가 충분하지 않습니다. (감정 기록·배움성찰 기록이 없음)');
     this.name = 'InsufficientDataError';
   }
 }
@@ -25,7 +25,7 @@ export type GrowthReportApiResult = GrowthReportResult & {
   generatedAt: string;
   cached: boolean;
   // 캐시된 응답은 원본 데이터를 다시 조회하지 않으므로 비어있을 수 있음
-  dataSummary?: { emotionCount: number; learningCount: number; growthLogWeeks: number };
+  dataSummary?: { emotionCount: number; learningCount: number };
 };
 
 // 통합 이전(2026-08-28 마이그레이션 전)에 저장된 행은 요약·키워드·성향이 비어 있다.
@@ -35,7 +35,6 @@ type CachedRow = {
   strength_keywords: unknown;
   emotion_insight: string;
   learning_insight: string | null;
-  growth_log_insight: string | null;
   growth_suggestion: string;
   holland_primary_type: string | null;
   holland_primary_label: string | null;
@@ -48,7 +47,7 @@ type CachedRow = {
 };
 
 const CACHED_COLUMNS =
-  'overall_summary, strength_keywords, emotion_insight, learning_insight, growth_log_insight, growth_suggestion, ' +
+  'overall_summary, strength_keywords, emotion_insight, learning_insight, growth_suggestion, ' +
   'holland_primary_type, holland_primary_label, holland_primary_reason, ' +
   'holland_secondary_type, holland_secondary_label, holland_secondary_reason, ' +
   'holland_career_suggestions, created_at';
@@ -82,10 +81,9 @@ export async function getOrGenerateGrowthReport(
   const dataSummary = {
     emotionCount: data.emotions.length,
     learningCount: data.learning.submittedCount,
-    growthLogWeeks: data.growthLog?.weeks.length ?? 0,
   };
 
-  if (dataSummary.emotionCount === 0 && dataSummary.learningCount === 0 && dataSummary.growthLogWeeks === 0) {
+  if (dataSummary.emotionCount === 0 && dataSummary.learningCount === 0) {
     throw new InsufficientDataError();
   }
 
@@ -119,17 +117,12 @@ export async function getOrGenerateGrowthReport(
     throw new Error('AI 응답 형식이 올바르지 않습니다.');
   }
 
-  if (dataSummary.growthLogWeeks > 0 && !validated.data.growthLogInsight) {
-    throw new Error('AI 응답에 성장로그 인사이트가 없습니다.');
-  }
-
   // 근거가 부족한데도 모델이 성향을 채워 보내는 경우가 있어 서버에서 한 번 더 막는다.
   const holland: HollandResult | null =
     hasEnoughDataForHolland(data) ? validated.data.holland ?? null : null;
   const result: GrowthReportResult = {
     ...validated.data,
     holland,
-    growthLogInsight: dataSummary.growthLogWeeks > 0 ? validated.data.growthLogInsight : undefined,
   };
 
   const { error: saveError } = await supabaseAdmin
@@ -143,8 +136,6 @@ export async function getOrGenerateGrowthReport(
       strength_keywords: result.strengthKeywords,
       emotion_insight: result.emotionInsight,
       learning_insight: result.learningInsight ?? null,
-      // 성장로그 기록이 없으면 AI가 생략한다. 모델이 채워 보내도 기록이 없으면 버린다.
-      growth_log_insight: result.growthLogInsight ?? null,
       growth_suggestion: result.growthSuggestion,
       holland_primary_type: holland?.primaryType ?? null,
       holland_primary_label: holland?.primaryLabel ?? null,
@@ -210,7 +201,6 @@ function buildApiResultFromCache(cached: CachedRow): GrowthReportApiResult {
     strengthKeywords: toStringArray(cached.strength_keywords),
     emotionInsight: cached.emotion_insight,
     learningInsight: cached.learning_insight ?? undefined,
-    growthLogInsight: cached.growth_log_insight ?? undefined,
     growthSuggestion: cached.growth_suggestion,
     holland,
     generatedAt: cached.created_at,

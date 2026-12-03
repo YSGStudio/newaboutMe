@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireActor } from '@/lib/group-project/actor';
+import { requireActor } from '@/lib/starboard/actor';
 import { getLinkPreview } from '@/lib/starboard/link-cache';
 import { jsonError, readJson } from '@/lib/starboard/http';
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { requireActor } from '@/lib/group-project/actor';
+import { requireActor } from '@/lib/starboard/actor';
 import { authorColumns, requireCardWriter } from '@/lib/starboard/access';
 import { getLinkPreview } from '@/lib/starboard/link-cache';
 import { BUCKET, removeStoragePaths } from '@/lib/starboard/storage';

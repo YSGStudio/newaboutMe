@@ -32,22 +32,24 @@ export async function POST(req: Request) {
 
   const classCode = parsed.data.classCode.trim();
 
-  const { data: classRow } = await supabaseAdmin
+  const { data: classRow, error: classError } = await supabaseAdmin
     .from('classes')
-    .select('id,class_name,class_code,letters_enabled,growth_enabled,teacher_id')
+    .select('id,class_name,class_code,letters_enabled,teacher_id')
     .eq('class_code', classCode)
     .maybeSingle();
 
+  if (classError) return serverError(classError);
   if (!classRow) {
     return NextResponse.json({ error: LOGIN_FAILED }, { status: 401 });
   }
 
-  const { data: student } = await supabaseAdmin
+  const { data: student, error: studentError } = await supabaseAdmin
     .from('students')
     .select('id,name,student_number,password_hash,failed_login_attempts,locked_until')
     .eq('class_id', classRow.id)
     .eq('name', parsed.data.name);
 
+  if (studentError) return serverError(studentError);
   if (!student || student.length === 0) {
     return NextResponse.json({ error: LOGIN_FAILED }, { status: 401 });
   }
@@ -105,7 +107,6 @@ export async function POST(req: Request) {
       className: classRow.class_name,
       classCode: classRow.class_code,
       lettersEnabled: classRow.letters_enabled,
-      growthEnabled: classRow.growth_enabled === true,
       evalFeedbackEnabled
     }
   });

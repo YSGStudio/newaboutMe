@@ -1,8 +1,15 @@
-/** 별빛보드 라우트 공용 응답 도우미. 모둠 프로젝트(lib/group-project/http.ts)와 같은 응답 모양을 쓴다. */
-import { jsonError } from '@/lib/group-project/http';
+import { NextResponse } from 'next/server';
 import { friendlyDbError } from './errors';
 
-export { jsonError, notFoundResponse, forbiddenResponse, isUuid } from '@/lib/group-project/http';
+export const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status });
+
+/** 대상을 볼 수 없거나 없는 경우. 존재 여부를 드러내지 않도록 문구를 하나로 쓴다. */
+export const notFoundResponse = () => jsonError('찾을 수 없어요', 404);
+
+export const forbiddenResponse = (message = '권한이 없어요') => jsonError(message, 403);
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (s: string) => UUID_RE.test(s);
 
 /** 본문 JSON. 깨진 본문은 빈 객체로 본다(각 라우트가 필드를 검증한다). */
 export async function readJson(req: Request): Promise<Record<string, unknown>> {

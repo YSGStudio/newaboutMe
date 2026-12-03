@@ -6,7 +6,7 @@
  * "복사해서 수정"은 새 기준 행을 만듭니다. "배움성찰에서 불러오기"는 배움성찰 평가요소를 기준으로 복사합니다.
  */
 import { useState } from 'react';
-import { useLoad } from '@/components/group-project/ui';
+import { useLoad } from '@/components/starboard/useLoad';
 import type { Criterion } from '@/lib/starboard/criteria';
 import { json, useSb } from './context';
 import CriterionForm from './CriterionForm';
