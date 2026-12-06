@@ -10,6 +10,7 @@ import { useConfirm } from '@/components/ui/useConfirm';
 import type { Tab } from './BoardSettings';
 import { STARBOARD_ACTOR_HEADER } from '@/lib/starboard/actor-header';
 import { api as teacherApi, studentApi } from '@/lib/api-client';
+import { STARBOARD_TEACHER_READ_ONLY } from '@/lib/features';
 
 /** 원본 URL 경로에 대응하는 화면 */
 export type Screen =
@@ -22,6 +23,8 @@ export type Screen =
 type Sb = {
   kind: 'teacher' | 'student';
   isTeacher: boolean;
+  /** 만들기·고치기·지우기 버튼을 감출지(교사 읽기 전용 플래그, lib/features.ts). 서버도 같은 조건으로 막는다. */
+  readOnly: boolean;
   api: <T>(url: string, init?: RequestInit) => Promise<T>;
   confirm: (message: string, confirmText?: string) => Promise<boolean>;
   go: (screen: Screen) => void;
@@ -75,7 +78,8 @@ export function SbProvider({ kind, go, children }: { kind: 'teacher' | 'student'
     [confirm],
   );
 
-  const value = useMemo(() => ({ kind, isTeacher: kind === 'teacher', api, confirm: ask, go }), [kind, api, ask, go]);
+  const readOnly = kind === 'teacher' && STARBOARD_TEACHER_READ_ONLY;
+  const value = useMemo(() => ({ kind, isTeacher: kind === 'teacher', readOnly, api, confirm: ask, go }), [kind, readOnly, api, ask, go]);
 
   return (
     <SbContext.Provider value={value}>

@@ -74,3 +74,35 @@ export const STARBOARD_CHECKLIST_ENABLED = false;
  * 되돌리려면 — 이 값을 true로 바꿉니다.
  */
 export const STARBOARD_CARD_LABELS_DUE_ENABLED = false;
+
+/**
+ * 별빛보드 — 학생 화면에서 내림 (2026-12-06)
+ *
+ * 왜 내렸나: 수업 중 반 전체가 별빛보드를 함께 쓰면 카드 하나가 바뀔 때마다 모든 학생 화면이
+ * 보드를 다시 받아 Supabase 컴퓨트가 포화되고(2026-12-03·12-04), 학생 로그인까지 함께 멈췄다.
+ * 근본 대책(변경 내용을 방송에 실어 다시 받기 없애기, 컴퓨트 상향)이 정해질 때까지 사용자 요청으로 내렸다.
+ *
+ * 내린 곳: 학생 화면(app/student/page.tsx)의 `별빛보드` 탭, 학생 세션으로 부르는 `/api/starboard/**` 전부(403).
+ * 라우트에서도 막는다 — 탭만 감추면 라우트는 열려 있다(CLAUDE.md RLS 섹션과 같은 이유).
+ *
+ * 그대로인 것: sb_* 테이블·Storage·카드와 평가 기록. 배움성찰 결과물에 붙인 작업장 근거(StarboardEvidence)는
+ * 배움성찰 라우트를 거치므로 이 플래그와 상관없이 그대로 보인다.
+ *
+ * 되돌리려면 — 이 값을 true로 바꿉니다.
+ */
+export const STARBOARD_STUDENT_ENABLED = false;
+
+/**
+ * 별빛보드 — 교사는 읽기만 (2026-12-06)
+ *
+ * 왜: STARBOARD_STUDENT_ENABLED와 같은 때 사용자 요청으로. 교사는 지금까지 쌓인 프로젝트·카드·평가를 열어 볼 수만 있다.
+ *
+ * 막은 곳: 교사 별빛보드 화면의 만들기·고치기·지우기·옮기기·설정·평가 저장 버튼(components/starboard/*, useSb().readOnly),
+ * 교사 세션으로 부르는 `/api/starboard/**`의 쓰기 요청(GET이 아닌 요청, 단 읽기용 POST인 counts·signed-urls는 허용 — 403).
+ *
+ * 막지 않은 것: 배움성찰에서 교사가 성취수준·피드백을 저장할 때 연결된 작업장 평가에 따라 적는 미러
+ * (lib/starboard/learning-sync.ts의 mirrorQuietly). 배움성찰 기능이고, 막으면 두 화면의 평가가 서로 어긋난다.
+ *
+ * 되돌리려면 — 이 값을 false로 바꿉니다.
+ */
+export const STARBOARD_TEACHER_READ_ONLY = true;

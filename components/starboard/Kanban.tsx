@@ -69,7 +69,9 @@ type Props = {
 };
 
 export default function Kanban({ view: serverView, onChanged, readOnly, heading, actions, status, appearance }: Props) {
-  const { api, isTeacher } = useSb();
+  const { api, isTeacher, readOnly: sbReadOnly } = useSb();
+  /** 쓰기 버튼을 감출지: 평가 화면의 읽기 전용(readOnly) 또는 교사 읽기 전용 플래그. 평가 보기는 readOnly만 따른다. */
+  const locked = Boolean(readOnly) || sbReadOnly;
   // 저장 중인 변경(카드 올리기·고치기·지우기, 댓글 쓰기·지우기)을 서버 화면 위에 겹친다.
   // 폴링으로 서버 화면이 새로 와도 저장이 끝날 때까지 계속 겹쳐 보여 준다.
   // settledAt: 저장이 끝난 시각. 그 뒤에 요청한 서버 화면이 오면 이 변경은 서버 화면에 들어 있으므로 걷어 낸다.
@@ -271,7 +273,7 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
   // 낙관적 변경을 겹치기 전 서버 값 — 카드 창이 활동 기록을 언제 다시 받을지 정한다(CardModal serverVersion).
   const serverOpenCard = openId ? serverView.cards.find((c) => c.id === openId) : undefined;
   const openCardServerVersion = serverOpenCard ? `${serverOpenCard.updated_at}|${serverOpenCard.column_id}` : undefined;
-  const canWrite = view.board.can_write && !readOnly;
+  const canWrite = view.board.can_write && !locked;
   const template = view.board.card_fields ?? [];
   const myColumn = !isTeacher && viewerId ? columns.find((col) => col.member_id === viewerId) : undefined;
   const composeColumn = canWrite ? columns.find((col) => col.id === composeId) : undefined;
@@ -301,7 +303,7 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
   const commentsEnv = {
     byCard: view.comments ?? {},
     canWrite: isTeacher || Boolean(view.board.comments_enabled),
-    readOnly: Boolean(readOnly),
+    readOnly: locked,
     viewerId: view.board.viewer_id ?? null,
     optimistic: applyOptimistic,
   };
@@ -327,7 +329,7 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
           </p>
         )}
         {columns.length === 0 &&
-          (isTeacher && !readOnly ? (
+          (isTeacher && !locked ? (
             <EmptyBoard boardId={view.board.id} memberSplit={view.board.kind === 'shared'} onChanged={onChanged} />
           ) : (
             <div className="card sb-empty-board" data-testid="empty-board">
@@ -346,7 +348,7 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
                 onWrite={canWrite ? () => setComposeId(col.id) : undefined}
                 thumbnailUrls={thumbnailUrls}
                 template={template}
-                readOnly={!!readOnly}
+                readOnly={locked}
                 reviewAction={reviewAction(col)}
                 hasCriteria={hasCriteria}
                 onCardReview={openCardReview}
@@ -355,7 +357,7 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
                 onOpen={setOpenId}
               />
             ))}
-            {isTeacher && !readOnly && columns.length > 0 && (
+            {isTeacher && !locked && columns.length > 0 && (
               <SectionAdder boardId={view.board.id} count={columns.length} memberSplit={view.board.kind === 'shared'} onChanged={onChanged} />
             )}
           </div>
@@ -385,14 +387,14 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
         {openCard && (
           <CardModal
             workspace={appearance === 'workspace'}
-            card={readOnly ? { ...openCard, can_edit: false } : openCard}
+            card={locked ? { ...openCard, can_edit: false } : openCard}
             serverVersion={openCardServerVersion}
             boardId={view.board.id}
             template={template}
             columns={columns}
             onClose={closeCard}
             onChanged={onChanged}
-            optimistic={readOnly ? undefined : applyOptimistic}
+            optimistic={locked ? undefined : applyOptimistic}
             onError={setError}
           />
         )}

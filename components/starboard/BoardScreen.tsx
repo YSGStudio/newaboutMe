@@ -35,7 +35,9 @@ type Props = {
 };
 
 export default function BoardScreen({ project, boardId, tree, signals, viewCache }: Props) {
-  const { api, go, isTeacher } = useSb();
+  const { api, go, isTeacher, readOnly } = useSb();
+  /** 작업장 설정·공개·글쓰기 켜고 끄기 버튼을 그릴지(교사 읽기 전용이면 감춘다) */
+  const canManage = isTeacher && !readOnly;
   // 기억한 화면이 있으면 "불러오는 중" 없이 바로 그린다. 아래 첫 요청이 최신으로 바꾼다.
   const [view, setView] = useState<BoardView | null | undefined>(() => viewCache?.get(boardId));
   /** 지금 화면이 기억에서 꺼낸 것이고 아직 서버로 확인하지 않았는지 */
@@ -175,8 +177,8 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
             onChanged={refetchView}
             appearance="workspace"
             heading={
-              <div className={isTeacher ? 'sb-board-heading has-tools' : 'sb-board-heading'}>
-                {isTeacher && (
+              <div className={canManage ? 'sb-board-heading has-tools' : 'sb-board-heading'}>
+                {canManage && (
                   <div className="sb-board-title-tools" role="group" aria-label="작업장 관리">
                     <button
                       type="button"
@@ -257,7 +259,9 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
               <p className="sb-visibility-note">
                 <strong>학생에게 보이는 범위</strong>
                 {b.revealed ? ' · 현재 모두 공개 중' : ` · ${HIDE_MODE_LABEL[b.hide_mode]}`}
-                <button type="button" className="sb-link" onClick={() => go({ name: 'settings', projectId: project.id, boardId: b.id, tab: '가리기' })}>공개 범위 확인</button>
+                {canManage && (
+                  <button type="button" className="sb-link" onClick={() => go({ name: 'settings', projectId: project.id, boardId: b.id, tab: '가리기' })}>공개 범위 확인</button>
+                )}
               </p>
             )}
           />

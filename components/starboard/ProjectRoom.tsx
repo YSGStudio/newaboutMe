@@ -82,7 +82,7 @@ export type RoomSignals = {
 };
 
 export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
-  const { api, go } = useSb();
+  const { api, go, readOnly } = useSb();
   const projectId = screen.projectId;
   const [tree, setTree] = useState<Tree | null>(null);
   /** 방송 처리처럼 렌더 밖에서 최신 트리를 읽을 때 */
@@ -298,7 +298,9 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
   const refresh = () => {
     loadTree().catch(() => {});
   };
-  const onSettings = screen.name === 'settings';
+  // 교사 읽기 전용이면 설정 화면에 들어가는 버튼을 모두 감췄다. 그래도 들어오면 사이드바와 안내만 그린다.
+  const onSettings = screen.name === 'settings' && !readOnly;
+  const canManage = tree.isTeacher && !readOnly;
 
   return (
     <div className={onSettings ? 'sb-room is-wide' : 'sb-room'}>
@@ -317,8 +319,8 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
         {screen.name === 'home' && (
           <div className="card sb-empty-board sb-empty-project" data-testid="empty-project">
             <p className="sb-empty-title">아직 작업장이 없어요</p>
-            <p className="hint">{tree.isTeacher ? '첫 작업장을 만들면 수업 자료와 카드를 모을 수 있어요.' : '선생님이 작업장을 열면 여기에서 카드를 볼 수 있어요.'}</p>
-            {tree.isTeacher && (
+            <p className="hint">{canManage ? '첫 작업장을 만들면 수업 자료와 카드를 모을 수 있어요.' : tree.isTeacher ? '이 프로젝트에는 작업장이 없습니다.' : '선생님이 작업장을 열면 여기에서 카드를 볼 수 있어요.'}</p>
+            {canManage && (
               <button type="button" className="sb-btn-gold" onClick={() => go({ name: 'settings', projectId })}>＋ 첫 작업장 만들기</button>
             )}
           </div>
@@ -333,7 +335,8 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
             viewCache={viewCache.current}
           />
         )}
-        {screen.name === 'settings' && (
+        {screen.name === 'settings' && readOnly && <p className="hint">별빛보드는 현재 읽기 전용이라 작업장 설정을 열 수 없습니다.</p>}
+        {onSettings && (
           <WorkspaceSettings project={tree.project} nodes={tree.nodes} counts={counts} initialSelected={screen.boardId ?? null} initialTab={screen.tab} onTreeChanged={refresh} />
         )}
       </div>

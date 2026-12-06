@@ -35,7 +35,9 @@ function periodOf(p: Project): string | null {
 }
 
 export default function ProjectList({ classId }: { classId?: string }) {
-  const { api, isTeacher, go, confirm } = useSb();
+  const { api, isTeacher, readOnly, go, confirm } = useSb();
+  /** 프로젝트를 만들고 고칠 수 있는지(교사 읽기 전용이면 감춘다) */
+  const canManage = isTeacher && !readOnly;
   const url = isTeacher ? `/classes/${classId}/projects` : '/me/projects';
   const { data, error, loading, reload } = useLoad(() => api<{ projects: Project[]; stats?: Record<string, Stats> }>(url), [api, url]);
   const [filter, setFilter] = useState<'active' | 'archived'>('active');
@@ -72,7 +74,7 @@ export default function ProjectList({ classId }: { classId?: string }) {
           </h2>
           <p className="hint">{isTeacher ? '수업마다 프로젝트를 만들고, 그 안에 작업장을 꾸려 보세요.' : '들어가고 싶은 프로젝트를 눌러 보세요.'}</p>
         </div>
-        {isTeacher && (
+        {canManage && (
           <button type="button" className="sb-btn" onClick={() => setForm({})}>
             ＋ 새 프로젝트
           </button>
@@ -134,12 +136,12 @@ export default function ProjectList({ classId }: { classId?: string }) {
                   <button type="button" className="sb-project-open" onClick={open} tabIndex={-1} aria-hidden="true">
                     열기 <span>→</span>
                   </button>
-                  {isTeacher && !period && !p.archived_at && (
+                  {canManage && !period && !p.archived_at && (
                     <button type="button" className="sb-text-btn" onClick={() => setForm({ project: p })}>
                       기간 설정
                     </button>
                   )}
-                  {isTeacher && (
+                  {canManage && (
                     <span className="sb-project-icons">
                       {!p.archived_at && (
                         <button type="button" className="sb-icon-btn" aria-label={`${p.title} 수정`} title="수정" onClick={() => setForm({ project: p })}>
@@ -175,7 +177,7 @@ export default function ProjectList({ classId }: { classId?: string }) {
               </li>
             );
           })}
-          {isTeacher && filter === 'active' && (
+          {canManage && filter === 'active' && (
             <li className="sb-project-new-wrap">
               <button type="button" className="sb-project-new" onClick={() => setForm({})}>
                 <span className="sb-project-plus" aria-hidden="true">＋</span>
@@ -184,13 +186,13 @@ export default function ProjectList({ classId }: { classId?: string }) {
               </button>
             </li>
           )}
-          {shown.length === 0 && !(isTeacher && filter === 'active') && (
-            <li className="sb-empty-row">{isTeacher ? '보관된 프로젝트가 없습니다.' : '아직 열린 프로젝트가 없어요.'}</li>
+          {shown.length === 0 && !(canManage && filter === 'active') && (
+            <li className="sb-empty-row">{isTeacher ? (filter === 'archived' ? '보관된 프로젝트가 없습니다.' : '프로젝트가 없습니다.') : '아직 열린 프로젝트가 없어요.'}</li>
           )}
         </ul>
       )}
 
-      {form && isTeacher && <ProjectFormModal classId={classId} project={form.project} onClose={() => setForm(null)} onDone={() => { setForm(null); reload(); }} />}
+      {form && canManage && <ProjectFormModal classId={classId} project={form.project} onClose={() => setForm(null)} onDone={() => { setForm(null); reload(); }} />}
     </div>
   );
 }

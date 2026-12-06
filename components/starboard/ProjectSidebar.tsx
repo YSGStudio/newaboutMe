@@ -23,7 +23,7 @@ type Props = {
 };
 
 export default function ProjectSidebar({ projectId, title, nodes, counts, currentId, onHome, onChanged }: Props) {
-  const { isTeacher, go } = useSb();
+  const { isTeacher, readOnly, go } = useSb();
   const boardCount = nodes.filter((n) => n.accessible).length;
   const tree = <BoardTree projectId={projectId} nodes={nodes} currentId={currentId} counts={counts} onChanged={onChanged} />;
   return (
@@ -53,7 +53,7 @@ export default function ProjectSidebar({ projectId, title, nodes, counts, curren
         <h2>
           작업장 <span className="sb-gold">{boardCount}</span>
         </h2>
-        {isTeacher && (
+        {isTeacher && !readOnly && (
           <div className="sb-sidebar-actions">
             <AddRootBoard projectId={projectId} onAdded={onChanged} />
             <button

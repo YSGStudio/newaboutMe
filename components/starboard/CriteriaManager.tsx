@@ -13,7 +13,7 @@ import CriterionForm from './CriterionForm';
 import LearningCriteriaImport from './LearningCriteriaImport';
 
 export default function CriteriaManager() {
-  const { api } = useSb();
+  const { api, readOnly } = useSb();
   const { data, reload } = useLoad(() => api<{ criteria: Criterion[]; locked: string[] }>('/criteria'), [api]);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -39,6 +39,8 @@ export default function CriteriaManager() {
       <div className="sb-page-title sb-space-header">
         <h2>평가 기준 관리</h2>
       </div>
+      {!readOnly && (
+      <>
       <details className="card sb-create-card">
         <summary>새 기준 만들기</summary>
         <div className="sb-create-body">
@@ -51,6 +53,8 @@ export default function CriteriaManager() {
           <LearningCriteriaImport onDone={reload} />
         </div>
       </details>
+      </>
+      )}
       {error && (
         <p role="alert" className="notice error">
           {error}
@@ -64,6 +68,7 @@ export default function CriteriaManager() {
               <div className="sb-row-wrap">
                 <h3 className="sb-strong">{c.name}</h3>
                 {isLocked && <span className="badge sb-badge-hide">평가에 사용됨 · 단계 잠김</span>}
+                {!readOnly && (
                 <div className="sb-row-wrap sb-push-right">
                   <button type="button" className="sb-btn ghost is-small" onClick={() => setEditing(editing === c.id ? null : c.id)}>
                     수정
@@ -75,6 +80,7 @@ export default function CriteriaManager() {
                     삭제
                   </button>
                 </div>
+                )}
               </div>
               {c.description && <p className="hint">{c.description}</p>}
               <ol className="sb-level-chips">
@@ -84,7 +90,7 @@ export default function CriteriaManager() {
                   </li>
                 ))}
               </ol>
-              {editing === c.id && (
+              {!readOnly && editing === c.id && (
                 <div className="sb-divider">
                   <CriterionForm
                     criterion={c}

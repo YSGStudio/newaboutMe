@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { requireTeacher, requireTeacherClass } from '@/lib/auth';
+import { starboardGate } from '@/lib/starboard/actor';
 import { cleanProject } from '@/lib/starboard/inputs';
 import { dbFail, isUuid, jsonError, notFoundResponse, readJson } from '@/lib/starboard/http';
 import { teacherProjectStats } from '@/lib/starboard/project-stats';
@@ -29,6 +30,8 @@ export async function GET(_req: Request, { params }: Params) {
 export async function POST(req: Request, { params }: Params) {
   const auth = await requireTeacher();
   if ('error' in auth) return auth.error;
+  const off = starboardGate(req, 'teacher');
+  if (off) return off;
   if (!isUuid(params.classId)) return notFoundResponse();
   const denied = await requireTeacherClass(auth.teacher.id, params.classId);
   if (denied) return denied;

@@ -7,6 +7,8 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import Tabs from '@/components/ui/Tabs';
+import Notice from '@/components/ui/Notice';
+import { STARBOARD_TEACHER_READ_ONLY } from '@/lib/features';
 import { SbProvider, type Screen } from './context';
 import ProjectList from './ProjectList';
 import ProjectRoom from './ProjectRoom';
@@ -31,6 +33,11 @@ export default function StarboardPanel({ kind, classId }: Props) {
   return (
     <SbProvider kind={kind} go={go}>
       <div className="sb-panel">
+        {/* 교사 읽기 전용(lib/features.ts) — 버튼이 왜 없는지 알린다 */}
+        <Notice
+          type="info"
+          message={kind === 'teacher' && STARBOARD_TEACHER_READ_ONLY ? '별빛보드는 현재 읽기 전용입니다. 기존 프로젝트·카드·평가는 볼 수 있고, 만들기·수정·삭제는 할 수 없습니다.' : ''}
+        />
         {screen.name !== 'projects' && (
           <div className="sb-feature-bar">
             <button type="button" className="sb-btn-dark" onClick={() => go({ name: 'projects' })}>

@@ -22,6 +22,7 @@ import { EMOTION_CATEGORIES, EMOTION_META, EmotionCategoryType, EmotionType } fr
 import type { AwardedBadge } from '@/lib/badges';
 import { studentApi as api } from '@/lib/api-client';
 import usePoll from '@/lib/use-poll';
+import { STARBOARD_STUDENT_ENABLED } from '@/lib/features';
 import { claimReward, retryPendingRewards } from '@/lib/reward-claim-client';
 
 type BadgeProfile = {
@@ -1147,7 +1148,8 @@ export default function StudentPage() {
               items={[
                 { key: 'emotion', label: '마음일기', icon: '💜' },
                 { key: 'learning', label: '배움성찰', icon: '📚' },
-                { key: 'starBoard', label: '별빛보드', icon: '🗂️' },
+                // 별빛보드는 수업 중 서버가 멈춰 학생 화면에서 내려 두었습니다(lib/features.ts).
+                ...(STARBOARD_STUDENT_ENABLED ? [{ key: 'starBoard', label: '별빛보드', icon: '🗂️' }] : []),
                 // 평가피드백은 관리자 선생님의 학급에만 보입니다(lib/features.ts).
                 ...(evalFeedbackEnabled ? [{ key: 'eval', label: '포트폴리오', icon: '📝' }] : []),
                 { key: 'relationship', label: `교우관계${activeSurvey && !surveyCompleted ? ' 🔔' : ''}`, icon: '🤝' },
@@ -1562,7 +1564,7 @@ export default function StudentPage() {
           {activeTab === 'learning' && <LearningContent />}
 
 
-          {activeTab === 'starBoard' && <StarboardPanel kind="student" />}
+          {STARBOARD_STUDENT_ENABLED && activeTab === 'starBoard' && <StarboardPanel kind="student" />}
 
           {evalFeedbackEnabled && activeTab === 'eval' && (
             <section className="card">

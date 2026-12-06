@@ -202,6 +202,15 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 
 `STARBOARD_CARD_LABELS_DUE_ENABLED = false` (`lib/features.ts`). 카드 수정 화면의 라벨·마감일 칸과 카드 위 라벨 칩·마감 표시만 감췄고, `sb_cards.labels`·`due_date` 컬럼·저장된 값·API는 그대로입니다. 카드를 저장할 때도 기존 값을 다시 보내므로 지워지지 않습니다. 되돌리려면 `true`로 바꿉니다.
 
+### 별빛보드 — 학생 화면에서 내림 · 교사는 읽기만 (2026-12-06)
+
+수업 중 반 전체가 쓰면 Supabase 컴퓨트가 포화돼 로그인까지 멈춰서(2026-12-03·12-04) 사용자 요청으로 내렸다.
+
+- `STARBOARD_STUDENT_ENABLED = false` — 학생 `별빛보드` 탭을 빼고, 학생 세션의 `/api/starboard/**`를 모두 403.
+- `STARBOARD_TEACHER_READ_ONLY = true` — 교사 화면의 만들기·수정·삭제·설정 버튼을 감추고(`useSb().readOnly`), 교사의 쓰기 요청을 403. 읽기용 POST(`counts`·`signed-urls`)만 허용.
+- 판단은 `lib/starboard/actor.ts`의 `starboardGate` 한 곳. `requireActor`를 거치지 않는 두 라우트(`classes/[classId]/projects`, `me/projects`)도 직접 부른다. 새 별빛보드 라우트도 둘 중 하나를 꼭 거친다.
+- 배움성찰의 작업장 근거와 평가 미러(`mirrorQuietly`)는 배움성찰 기능이라 막지 않았다. 데이터·테이블은 그대로다. 되돌리려면 두 값을 반대로 바꾼다.
+
 ### 성장로그 제거 범위
 
 성장로그 학생·교사 UI, 앱 API, 집계 및 AI 성장리포트 입력 연결은 제거했다. 기존 데이터베이스 구조·기록·마이그레이션은 사용자 승인 없이 변경하지 않았으며, 별도 기능인 AI 성장리포트 자체는 유지한다.

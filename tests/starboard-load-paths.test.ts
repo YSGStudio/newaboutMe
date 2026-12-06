@@ -18,6 +18,8 @@ vi.mock('@/lib/student-session', () => ({
   requireStudentIdentity: h.identity,
   requireStudentSession: h.session,
 }));
+// 학생 확인 방법만 본다 — 기능 플래그 차단은 tests/starboard-gate.test.ts에서 따로 본다.
+vi.mock('@/lib/features', () => ({ STARBOARD_STUDENT_ENABLED: true, STARBOARD_TEACHER_READ_ONLY: false }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: { storage: { from: () => ({ createSignedUrls: h.sign }) }, rpc: h.rpc },
 }));

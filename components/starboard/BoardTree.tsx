@@ -13,7 +13,7 @@ import { json, useSb } from './context';
 type Props = { projectId: string; nodes: TreeNode[]; currentId?: string; counts?: Record<string, number>; onChanged: () => void };
 
 export default function BoardTree({ projectId, nodes, currentId, counts = {}, onChanged }: Props) {
-  const { isTeacher, go } = useSb();
+  const { isTeacher, readOnly, go } = useSb();
   const kids = childrenMap(nodes);
   const [open, setOpen] = useState<Set<string>>(() => new Set(nodes.map((n) => n.id)));
   const [seenCurrent, setSeenCurrent] = useState(currentId);
@@ -72,7 +72,7 @@ export default function BoardTree({ projectId, nodes, currentId, counts = {}, on
               {n.title}
             </span>
           )}
-          {isTeacher && <AddChild projectId={projectId} parentId={n.id} onAdded={() => { setOpen((s) => new Set(s).add(n.id)); onChanged(); }} />}
+          {isTeacher && !readOnly && <AddChild projectId={projectId} parentId={n.id} onAdded={() => { setOpen((s) => new Set(s).add(n.id)); onChanged(); }} />}
           {n.accessible && (
             <span className="sb-tree-count" data-testid="tree-count">
               {counts[n.id]}
@@ -87,7 +87,7 @@ export default function BoardTree({ projectId, nodes, currentId, counts = {}, on
   return (
     <nav aria-label="작업장 목록" className="sb-tree">
       <ul>{roots(nodes).map((n) => render(n, 0))}</ul>
-      {nodes.length === 0 && <p className="sb-tree-empty">{isTeacher ? '작업장을 만들어 보세요' : '아직 열린 작업장이 없어요'}</p>}
+      {nodes.length === 0 && <p className="sb-tree-empty">{isTeacher ? (readOnly ? '작업장이 없습니다' : '작업장을 만들어 보세요') : '아직 열린 작업장이 없어요'}</p>}
     </nav>
   );
 }
