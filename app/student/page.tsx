@@ -694,6 +694,12 @@ export default function StudentPage() {
     }
   };
 
+  // 편지 창을 닫지 않고 옆 편지로 넘어가기 위한 현재 편지함 목록(최근 편지가 앞)
+  const currentLetterList: { id: string }[] = letterBox === 'received' ? receivedLetters : sentLetters;
+  const letterDetailIndex = letterDetail ? currentLetterList.findIndex((l) => l.id === letterDetail.id) : -1;
+  const newerLetter = letterDetailIndex > 0 ? currentLetterList[letterDetailIndex - 1] : null;
+  const olderLetter = letterDetailIndex >= 0 ? currentLetterList[letterDetailIndex + 1] ?? null : null;
+
   const onReply = () => {
     if (!letterDetail?.sender) return;
     if (!classmatesLoaded) loadClassmates().catch(() => null);
@@ -2151,6 +2157,27 @@ export default function StudentPage() {
             <div className="starlight-letter-paper">
               <p className="starlight-letter-content">{letterDetail.content}</p>
             </div>
+            {letterDetailIndex >= 0 && currentLetterList.length > 1 && (
+              <nav className="starlight-letter-nav" aria-label="다른 편지 보기">
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={!newerLetter || letterDetailLoading}
+                  onClick={() => newerLetter && openLetterDetail(newerLetter.id)}
+                >
+                  ◀ 최근 편지
+                </button>
+                <span className="starlight-letter-nav-count">{letterDetailIndex + 1} / {currentLetterList.length}</span>
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={!olderLetter || letterDetailLoading}
+                  onClick={() => olderLetter && openLetterDetail(olderLetter.id)}
+                >
+                  지난 편지 ▶
+                </button>
+              </nav>
+            )}
           </div>
         </div>
       )}

@@ -1693,6 +1693,23 @@ button.eval-student-chip.is-active {
   white-space: pre-wrap;
 }
 
+/* 편지 창 아래 "최근 편지 ◀ 1 / 5 ▶ 지난 편지" 이동 줄 */
+.starlight-letter-nav {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px dashed #d8ccab;
+  background: #fffdf5;
+}
+
+.starlight-letter-nav button { width: auto; min-height: 36px; padding: 6px 14px; font-size: 13px; }
+
+.starlight-letter-nav-count { color: var(--muted); font-size: 12px; font-weight: 700; }
+
 .letter-star {
   position: absolute;
   z-index: 2;
