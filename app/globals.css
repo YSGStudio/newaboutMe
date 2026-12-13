@@ -1852,6 +1852,8 @@ button.letter-thread-head:focus-visible {
 
 .letter-bubble.is-read { box-shadow: none; }
 
+.letter-thread-more { align-self: center; }
+
 .letter-bubble.is-match {
   border-color: #fbbf24;
   box-shadow: 0 0 0 3px rgba(250, 204, 21, .22);

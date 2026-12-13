@@ -11,6 +11,8 @@
  * - 어떤 대화를 목록에 올릴지는 상위 화면이 `visibleIds`로 정합니다
  *   (평소에는 새 편지가 있는 대화, 검색 중에는 검색에 걸린 편지가 있는 대화).
  * - 검색 중에는 대화를 펼친 채로 보여주고, 검색에 걸린 편지를 강조합니다.
+ * - 대화를 펼쳐도 처음에는 최근 편지(RECENT_COUNT통)와 새 편지만 보여주고,
+ *   지난 편지는 "이전 편지 N통 더 보기"를 눌러야 펼칩니다(최근 대화를 바로 보려고). 검색 중에는 모두 보여줍니다.
  */
 import { useMemo, useState } from 'react';
 import { buildThreads, type Person, type ThreadLetter } from '@/lib/letter-threads';
@@ -27,6 +29,9 @@ type Props<T extends ThreadLetter> = {
   onDelete: (letterId: string) => void;
 };
 
+/** 대화를 펼칠 때 처음 보여주는 최근 편지 수 */
+const RECENT_COUNT = 3;
+
 const personName = (person: Person | null) => person ? person.name : '알 수 없는 학생';
 
 const formatDate = (iso: string) =>
@@ -38,6 +43,9 @@ const formatDateTime = (iso: string) =>
 export default function LetterThreads<T extends ThreadLetter>({ letters, visibleIds, searching, deletingId, onOpen, onDelete }: Props<T>) {
   // 펼침 상태는 "기본값에서 뒤집은 대화"만 기억합니다. 검색 중에는 기본이 펼침입니다.
   const [toggled, setToggled] = useState<Set<string>>(() => new Set());
+
+  // 지난 편지까지 펼친 대화
+  const [showAll, setShowAll] = useState<Set<string>>(() => new Set());
 
   const threads = useMemo(
     () => buildThreads(letters).filter((thread) => thread.letters.some((row) => visibleIds.has(row.id))),
@@ -53,11 +61,22 @@ export default function LetterThreads<T extends ThreadLetter>({ letters, visible
     });
   };
 
+  const revealAll = (key: string) => {
+    setShowAll((prev) => new Set(prev).add(key));
+  };
+
   return (
     <div className="letter-thread-list">
       {threads.map((thread) => {
         const isOpen = searching !== toggled.has(thread.key);
         const last = thread.letters[thread.letters.length - 1];
+        // 새 편지는 모두 보이도록, 최근 편지와 가장 오래된 새 편지 중 앞쪽부터 보여줍니다.
+        const firstNew = thread.letters.findIndex((row) => !row.teacher_archived_at);
+        const recentStart = Math.max(0, thread.letters.length - RECENT_COUNT);
+        const start = searching || showAll.has(thread.key)
+          ? 0
+          : firstNew === -1 ? recentStart : Math.min(recentStart, firstNew);
+        const shownLetters = thread.letters.slice(start);
         const bodyId = `letter-thread-${thread.key.replace('|', '-')}`;
         return (
           <section key={thread.key} className={`letter-thread${thread.newCount > 0 ? ' is-new' : ''}${isOpen ? ' is-open' : ''}`}>
@@ -88,7 +107,14 @@ export default function LetterThreads<T extends ThreadLetter>({ letters, visible
 
             {isOpen && (
               <ol id={bodyId} className="letter-thread-body">
-                {thread.letters.map((letter) => {
+                {start > 0 && (
+                  <li className="letter-thread-more">
+                    <button type="button" className="sb-comments-more" onClick={() => revealAll(thread.key)}>
+                      ▴ 이전 편지 {start}통 더 보기
+                    </button>
+                  </li>
+                )}
+                {shownLetters.map((letter) => {
                   const fromLeft = letter.sender_id === thread.left.id;
                   const isMatch = searching && visibleIds.has(letter.id);
                   return (
