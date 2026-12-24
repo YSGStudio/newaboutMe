@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
+import { notifyClass } from '@/lib/class-signal';
 import { requireStudentSession } from '@/lib/student-session';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { relationshipResponseSubmitSchema } from '@/lib/validators';
@@ -96,6 +97,7 @@ export async function POST(req: Request, { params }: Params) {
     student_id: auth.student.id
   });
   if (completionError) return NextResponse.json({ error: completionError.message }, { status: 400 });
+  await notifyClass(auth.student.class_id, 'survey');
 
   return NextResponse.json({ ok: true });
 }

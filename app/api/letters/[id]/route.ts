@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { z } from 'zod';
+import { notifyClass } from '@/lib/class-signal';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { denyLettersDisabled, requireStudentSession } from '@/lib/student-session';
 import { requireTeacher, requireTeacherClass } from '@/lib/auth';
@@ -38,13 +39,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     // 수신자가 처음 열람하는 경우 읽음 처리
-    if (isRecipient && !letter.is_read) {
+    const firstRead = isRecipient && !letter.is_read;
+    if (firstRead) {
       await supabaseAdmin.from('letters').update({ is_read: true }).eq('id', id);
     }
 
     const [{ data: sender }, { data: recipient }] = await Promise.all([
       supabaseAdmin.from('students').select('id, name, student_number').eq('id', letter.sender_id).maybeSingle(),
       supabaseAdmin.from('students').select('id, name, student_number').eq('id', letter.recipient_id).maybeSingle(),
+      firstRead ? notifyClass(studentAuth.student.class_id, 'letters') : undefined,
     ]);
 
     return NextResponse.json({ letter: { ...letter, is_read: isRecipient ? true : letter.is_read, sender, recipient } });

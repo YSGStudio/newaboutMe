@@ -7,6 +7,7 @@ import {
   recalcSubmissionStatus,
   ARCHIVE_LOCKED_MESSAGE,
 } from '@/lib/learning-access';
+import { notifyClass } from '@/lib/class-signal';
 import { loadStudentLearningDetail } from '@/lib/learning-detail';
 import { attachBoard, boardOptions, BoardEvidenceError, MAX_BOARDS_PER_SUBMISSION } from '@/lib/learning-boards';
 
@@ -53,6 +54,9 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   const submitted = await recalcSubmissionStatus(submission);
-  const detail = await loadStudentLearningDetail(access.student.id, access.activity);
+  const [detail] = await Promise.all([
+    loadStudentLearningDetail(access.student.id, access.activity),
+    notifyClass(access.activity.class_id, 'learning'),
+  ]);
   return NextResponse.json({ submitted, detail }, { status: 201 });
 }

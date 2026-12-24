@@ -10,6 +10,7 @@ import {
   ANSWER_LOCKED_MESSAGE,
   ARCHIVE_LOCKED_MESSAGE,
 } from '@/lib/learning-access';
+import { notifyClass } from '@/lib/class-signal';
 import { loadStudentLearningDetail } from '@/lib/learning-detail';
 import { learningAnswerSchema } from '@/lib/validators';
 
@@ -73,7 +74,10 @@ export async function PUT(req: Request, { params }: Params) {
 
   const submitted = await recalcSubmissionStatus(submission);
 
-  const detail = await loadStudentLearningDetail(access.student.id, access.activity);
+  const [detail] = await Promise.all([
+    loadStudentLearningDetail(access.student.id, access.activity),
+    notifyClass(access.activity.class_id, 'learning'),
+  ]);
 
   return NextResponse.json({ submission: detail.submission, submitted, detail });
 }

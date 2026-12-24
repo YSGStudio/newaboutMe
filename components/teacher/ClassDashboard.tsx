@@ -13,7 +13,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import Notice from '@/components/ui/Notice';
 import RefreshButton from '@/components/ui/RefreshButton';
 import { api } from '@/lib/api-client';
-import usePoll from '@/lib/use-poll';
+import { WORK_SIGNALS } from '@/lib/class-channel';
+import useLivePoll from '@/lib/use-live-poll';
 import { GRADES, GRADE_COLOR, GRADE_LABEL, type Grade } from '@/lib/learning';
 import {
   WATCH_REASON_META,
@@ -73,7 +74,7 @@ export default function ClassDashboard({
   const [loading, setLoading] = useState(Boolean(classId));
   const [error, setError] = useState('');
 
-  /** silent=true는 15초 폴링용 — 새로고침 아이콘을 돌리지 않고 실패해도 조용히 넘어간다. */
+  /** silent=true는 자동 갱신용 — 새로고침 아이콘을 돌리지 않고 실패해도 조용히 넘어간다. */
   const load = async (silent = false) => {
     if (!classId) return;
     if (!silent) {
@@ -99,8 +100,8 @@ export default function ClassDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classId]);
 
-  // 학급 현황은 학생들이 지금 쓰는 값이라 15초마다 조용히 다시 읽는다.
-  usePoll(() => load(true), { enabled: Boolean(classId), busy: loading });
+  // 학급 현황은 학생들이 지금 쓰는 값이라 기록이 들어올 때마다 조용히 다시 읽는다.
+  useLivePoll(() => load(true), { classId, signals: WORK_SIGNALS, enabled: Boolean(classId), busy: loading });
 
   if (!classId) {
     return (

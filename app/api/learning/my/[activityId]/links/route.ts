@@ -8,6 +8,7 @@ import {
   recalcSubmissionStatus,
   ARCHIVE_LOCKED_MESSAGE,
 } from '@/lib/learning-access';
+import { notifyClass } from '@/lib/class-signal';
 import { loadStudentLearningDetail } from '@/lib/learning-detail';
 import { checkLearningLink } from '@/lib/learning';
 import { learningLinkSchema } from '@/lib/validators';
@@ -61,7 +62,10 @@ export async function POST(req: Request, { params }: Params) {
   const submitted = await recalcSubmissionStatus(submission);
   // 결과물을 마지막으로 채워 제출이 끝났을 수 있다 — 그때도 뱃지를 준다.
   // 갱신된 상세도 함께 실어 보낸다 — 화면이 상세를 다시 GET 하지 않아도 되게.
-  const detail = await loadStudentLearningDetail(access.student.id, access.activity);
+  const [detail] = await Promise.all([
+    loadStudentLearningDetail(access.student.id, access.activity),
+    notifyClass(access.activity.class_id, 'learning'),
+  ]);
 
   return NextResponse.json({ link: linkRow, submitted, detail }, { status: 201 });
 }

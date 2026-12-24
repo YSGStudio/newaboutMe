@@ -22,6 +22,7 @@ import RefreshButton from '@/components/ui/RefreshButton';
 import { useConfirm } from '@/components/ui/useConfirm';
 import { SUBJECT_LIST, SUBJECT_COLOR, DEFAULT_SUBJECT_COLOR } from '@/lib/subjects';
 import { api } from '@/lib/api-client';
+import useLivePoll from '@/lib/use-live-poll';
 import { shrinkImageForUpload } from '@/lib/image-upload';
 import {
   LearningStatus,
@@ -109,9 +110,6 @@ type StudentCell = {
   inProgress?: boolean;
   submission: Submission | null;
 };
-
-/** 활동을 펼쳐 학생 카드를 보고 있는 동안 제출 현황을 다시 읽는 주기 */
-const POLL_INTERVAL_MS = 15_000;
 
 /**
  * 학생 카드에서 활동 카드의 집계를 다시 센다.
@@ -299,59 +297,37 @@ export default function LearningDashboard({ classId, loadStarboardCriteria }: {
   };
 
   // ── 자동 갱신 ───────────────────────────────────────────────────
-  // 학생이 제출해도 교사 화면은 스스로 바뀌지 않는다(이 프로젝트에는 Realtime 구독이 없다).
-  // 그래서 폴링으로 메우되, 범위를 최대한 좁힌다.
+  // 학생이 결과물·답을 남기면 방송을 듣고 다시 읽는다(lib/use-live-poll.ts, 2026-12-24).
+  // 예전에는 15초마다 읽어 아무도 쓰지 않는 시간에도 DB 요청이 가장 많은 화면이었다. 읽는 범위도 최대한 좁힌다.
   //
   //   · 교사가 배움성찰 탭에 있을 때만 — 탭을 벗어나면 이 컴포넌트가 언마운트된다(app/teacher/page.tsx)
-  //   · 활동을 펼쳐 학생 카드가 떠 있을 때만 — 접으면 타이머 자체를 만들지 않는다
+  //   · 활동을 펼쳐 학생 카드가 떠 있을 때만 — 접으면 듣지도 묻지도 않는다
   //   · 펼친 활동 하나만 — 활동 목록 전체(/api/learning/activities)는 다시 읽지 않는다
   //
   // 활동 카드의 "제출 4/25" 집계는 서버를 다시 부르는 대신 방금 읽어온 학생 카드에서 직접 센다.
   // 서버(app/api/learning/activities/route.ts)가 쓰는 셈법과 같다 —
   // submitted는 제출·피드백 완료를 합친 수, reviewed는 피드백 완료만.
 
-  // 인터벌 콜백은 만들어질 때의 값을 붙잡고 있으므로, 매 렌더의 최신 값을 ref로 건네준다.
-  // 교사가 무언가 쓰거나 저장하는 중이면 건너뛴다. 화면을 발밑에서 갈아끼우지 않기 위함이다.
-  const pollBusyRef = useRef(false);
-  pollBusyRef.current =
-    Boolean(openCell) || formOpen || Boolean(proxyTarget) || proxyLinkOpen
-    || saving || feedbackSaving || gradesSaving || uploading || proxyLinkSaving;
-  const pollRunningRef = useRef(false);
-
-  useEffect(() => {
-    // 펼쳐진 활동이 없으면 폴링하지 않는다.
-    if (!selectedId) return;
-
-    const refresh = async () => {
-      // 브라우저 탭이 뒤에 있거나 창이 최소화됐으면 읽지 않는다.
-      if (document.hidden) return;
-      // 앞선 요청이 아직 안 끝났으면(느린 회선) 겹쳐 쏘지 않는다.
-      if (pollBusyRef.current || pollRunningRef.current) return;
-
-      pollRunningRef.current = true;
-      try {
-        const students = await fetchCells(selectedId, true);
-        if (!students) return;
-        setCells(students);
-        setActivities((prev) => prev.map((activity) => (
-          activity.id === selectedId ? { ...activity, ...countCells(students) } : activity
-        )));
-      } finally {
-        pollRunningRef.current = false;
-      }
-    };
-
-    // 다른 탭에 갔다 돌아왔을 때는 다음 주기를 기다리지 않고 바로 맞춘다.
-    const onVisibilityChange = () => { if (!document.hidden) refresh(); };
-
-    const timer = window.setInterval(refresh, POLL_INTERVAL_MS);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
+  // 읽는 사이 다른 활동을 펼쳤으면 늦게 온 응답을 버린다.
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const refreshCells = async () => {
+    const students = await fetchCells(selectedId, true);
+    if (!students || selectedIdRef.current !== selectedId) return;
+    setCells(students);
+    setActivities((prev) => prev.map((activity) => (
+      activity.id === selectedId ? { ...activity, ...countCells(students) } : activity
+    )));
+  };
+  useLivePoll(refreshCells, {
+    classId,
+    signals: ['learning'],
+    enabled: Boolean(selectedId),
+    // 교사가 무언가 쓰거나 저장하는 중이면 미룬다. 화면을 발밑에서 갈아끼우지 않기 위함이다.
+    busy:
+      Boolean(openCell) || formOpen || Boolean(proxyTarget) || proxyLinkOpen
+      || saving || feedbackSaving || gradesSaving || uploading || proxyLinkSaving,
+  });
 
   /**
    * 새로고침 버튼 — 활동 목록과 함께, 펼쳐둔 활동의 학생 카드까지 다시 읽는다.

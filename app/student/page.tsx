@@ -390,7 +390,10 @@ export default function StudentPage() {
 
   // 설정이 바뀌면 방송으로 알려 주므로 듣는 동안은 5분마다만 확인한다(2026-12-24, lib/class-signal.ts).
   // 방송이 끊겼을 때만 예전처럼: 편지 화면에서는 설정을 빠르게 반영하고, 다른 탭에서는 학급 요청을 분산한다.
-  const settingsLive = useClassSignal(studentName ? classId : '', syncClassSettings);
+  const listeningClassId = studentName ? classId : '';
+  const settingsLive = useClassSignal(listeningClassId, ['settings'], syncClassSettings, { spreadMs: 5_000, minGapMs: 30_000 });
+  // 뱃지·별빛 단계 설정은 조회가 여러 번이라 더 넓게 흩어서 읽는다.
+  useClassSignal(listeningClassId, ['badges'], () => loadBadgeProfile(), { spreadMs: 15_000, minGapMs: 30_000 });
   const checkingLetters = activeTab === 'letters';
   usePoll(syncClassSettings, {
     enabled: Boolean(studentName),

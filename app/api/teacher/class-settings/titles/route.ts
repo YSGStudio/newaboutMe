@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { requireTeacher, requireTeacherClass } from '@/lib/auth';
+import { notifyClass } from '@/lib/class-signal';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { z } from 'zod';
 
@@ -37,5 +38,7 @@ export async function PUT(req: Request) {
   const { error } = await supabaseAdmin.from('class_title_settings').insert(rows);
 
   if (error) return serverError(error);
+  // 별빛 단계도 학생 화면에서는 뱃지 정보와 함께 읽는다(/api/badges/me).
+  await notifyClass(classId, 'badges');
   return NextResponse.json({ ok: true });
 }

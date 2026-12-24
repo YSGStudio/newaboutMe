@@ -38,7 +38,7 @@ import { formatDateInSeoul } from "@/lib/date";
 import { api } from "@/lib/api-client";
 import { STARBOARD_ACTOR_HEADER } from "@/lib/starboard/actor-header";
 import type { Criterion } from "@/lib/starboard/criteria";
-import usePoll from "@/lib/use-poll";
+import useLivePoll from "@/lib/use-live-poll";
 import {
   EMOTION_META,
   REACTION_META,
@@ -318,15 +318,21 @@ export default function TeacherPage() {
     setStudents(data.students);
   }, []);
 
-  /** silent=true는 15초 폴링용 — "불러오는 중"으로 목록을 비우지 않고 그 자리에서 값만 바꾼다. */
+  // 읽는 사이 다시 읽기 시작했거나 목록을 고쳤으면 늦게 온 응답을 버린다 — 지운 편지·지난 날짜가 되살아나지 않게.
+  const lettersRequest = useRef(0);
+  const feedsRequest = useRef(0);
+
+  /** silent=true는 자동 갱신용 — "불러오는 중"으로 목록을 비우지 않고 그 자리에서 값만 바꾼다. */
   const loadClassLetters = useCallback(async (classId: string, silent = false) => {
     if (!classId) return;
+    const request = ++lettersRequest.current;
     if (!silent) setLettersLoading(true);
     try {
       // 읽음처리한 편지까지 함께 불러온다 — 목록에는 새 편지만 보여주되, 검색은 지난 편지까지 훑기 위함
       const data = await api<{ letters: LetterRow[] }>(
         `/api/letters/class?classId=${classId}&includeArchived=true`
       );
+      if (request !== lettersRequest.current) return;
       setClassLetters(data.letters);
       setLettersLoaded(true);
     } finally {
@@ -344,6 +350,7 @@ export default function TeacherPage() {
 
   const onSaveLetter = async () => {
     if (!letterDetail) return;
+    lettersRequest.current += 1;
     setLetterSaving(true);
     setLetterError("");
     try {
@@ -386,6 +393,7 @@ export default function TeacherPage() {
       )
     )
       return;
+    lettersRequest.current += 1;
     setDeletingLetterId(letterId);
     try {
       await api(`/api/letters/${letterId}`, { method: "DELETE" });
@@ -401,6 +409,7 @@ export default function TeacherPage() {
 
   const onArchiveAll = async () => {
     if (!selectedClassId || activeLetters.length === 0) return;
+    lettersRequest.current += 1;
     setArchivingAll(true);
     try {
       await api("/api/letters/class/archive-all", {
@@ -452,16 +461,17 @@ export default function TeacherPage() {
     }
   };
 
-  /** silent=true는 15초 폴링용 — "불러오는 중"으로 화면을 비우지 않고 그 자리에서 값만 바꾼다. */
+  /** silent=true는 자동 갱신용 — "불러오는 중"으로 화면을 비우지 않고 그 자리에서 값만 바꾼다. */
   const loadFeeds = useCallback(
     async (classId: string, date: string, silent = false) => {
       if (!classId) return;
+      const request = ++feedsRequest.current;
       if (!silent) setFeedLoading(true);
       try {
         const data = await api<{ feeds: FeedItem[] }>(
           `/api/feeds/class/${classId}?date=${date}`
         );
-        setFeeds(data.feeds);
+        if (request === feedsRequest.current) setFeeds(data.feeds);
       } finally {
         if (!silent) setFeedLoading(false);
       }
@@ -539,6 +549,7 @@ export default function TeacherPage() {
       setFeeds([]);
     }
     // 학급 변경 시 편지 캐시 초기화
+    lettersRequest.current += 1;
     setClassLetters([]);
     setLettersLoaded(false);
     setLetterDetail(null);
@@ -554,16 +565,20 @@ export default function TeacherPage() {
   }, [activeTab, selectedClassId, feedDate, loadFeeds]);
 
   // 마음피드는 학생이 지금 쓰고 있는 화면을 옆에서 보는 성격이라,
-  // 열려 있는 동안 15초마다 조용히 다시 읽는다(usePoll이 탭이 뒤에 있으면 건너뛴다).
+  // 열려 있는 동안 학생이 기록을 남길 때마다 조용히 다시 읽는다(탭이 뒤에 있으면 건너뛴다).
   // 지난 날짜를 보고 있어도 갱신한다 — 그날 기록에 친구들의 반응이 계속 붙는다.
-  usePoll(() => loadFeeds(selectedClassId, feedDate, true), {
+  useLivePoll(() => loadFeeds(selectedClassId, feedDate, true), {
+    classId: selectedClassId,
+    signals: ["feed"],
     enabled: activeTab === "feed" && Boolean(selectedClassId),
     busy: feedLoading,
   });
 
-  // 별빛메일도 학생들이 수업 중에 주고받는 것이라 열려 있는 동안 15초마다 새 편지를 반영한다.
-  // 편지를 고치거나 지우거나 모두 읽음 처리하는 중에는 건너뛴다 — 방금 바꾼 목록을 되돌리지 않도록.
-  usePoll(() => loadClassLetters(selectedClassId, true), {
+  // 별빛메일도 학생들이 수업 중에 주고받는 것이라 열려 있는 동안 새 편지가 오면 바로 반영한다.
+  // 편지를 고치거나 지우거나 모두 읽음 처리하는 중에는 미룬다 — 방금 바꾼 목록을 되돌리지 않도록.
+  useLivePoll(() => loadClassLetters(selectedClassId, true), {
+    classId: selectedClassId,
+    signals: ["letters"],
     enabled: activeTab === "letters" && Boolean(selectedClassId),
     busy:
       lettersLoading ||

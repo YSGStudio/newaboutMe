@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { requireTeacher, requireTeacherClass } from '@/lib/auth';
+import { notifyClass } from '@/lib/class-signal';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { z } from 'zod';
 
@@ -36,5 +37,6 @@ export async function PUT(req: Request) {
     .upsert(rows, { onConflict: 'class_id,badge_id' });
 
   if (error) return serverError(error);
+  await notifyClass(classId, 'badges');
   return NextResponse.json({ ok: true });
 }

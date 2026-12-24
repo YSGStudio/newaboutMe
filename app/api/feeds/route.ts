@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
+import { notifyClass } from '@/lib/class-signal';
 import { requireStudentSession } from '@/lib/student-session';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getSeoulDayRange, todayDate } from '@/lib/date';
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
     .single();
 
   if (error) return serverError(error);
+  await notifyClass(auth.student.class_id, 'feed');
 
   // 저장 성공을 먼저 돌려준다. 뱃지는 클라이언트가 /api/rewards/claim으로
   // 이어서 요청하며, 뱃지 unique 제약 덕분에 재시도해도 중복 지급되지 않는다.
@@ -113,5 +115,6 @@ export async function PATCH(req: Request) {
     .single();
 
   if (error) return serverError(error);
+  await notifyClass(auth.student.class_id, 'feed');
   return NextResponse.json({ feed: data });
 }

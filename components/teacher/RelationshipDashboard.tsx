@@ -11,6 +11,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import Notice from '@/components/ui/Notice';
 import RefreshButton from '@/components/ui/RefreshButton';
 import { api } from '@/lib/api-client';
+import useLivePoll from '@/lib/use-live-poll';
 
 type SurveyItem = {
   id: string;
@@ -76,9 +77,6 @@ type ReportResponse = {
   sociogram: SociogramReport;
   openResponses: string[];
 };
-
-/** 마감하지 않은 설문을 열어둔 동안 학생 제출 현황을 다시 읽는 주기 */
-const SURVEY_POLL_INTERVAL_MS = 15_000;
 
 function NameChips({ items }: { items: RosterRef[] }) {
   if (items.length === 0) {
@@ -422,11 +420,14 @@ export default function RelationshipDashboard({ classId }: { classId: string }) 
   }, [classId]);
 
   // quiet=true는 자동 갱신용이다. 로딩 표시를 건너뛰고, 실패해도 오류 배너 대신 다음 주기를 기다린다.
+  // 읽는 사이 다시 읽기 시작했으면(다른 설문을 골랐을 때 등) 늦게 온 응답을 버린다.
+  const gridRequest = useRef(0);
   const loadStudentGrid = async (surveyId: string, quiet = false) => {
+    const request = ++gridRequest.current;
     if (!quiet) setGridLoading(true);
     try {
       const d = await api<{ students: StudentGridItem[] }>(`/api/relationship/surveys/${surveyId}/students`);
-      setStudentGrid(d.students);
+      if (request === gridRequest.current) setStudentGrid(d.students);
     } catch (err) {
       if (!quiet) setError((err as Error).message);
     } finally {
@@ -467,44 +468,17 @@ export default function RelationshipDashboard({ classId }: { classId: string }) 
   }, [selectedSurveyId, selectedSurvey?.closed_at]);
 
   // ── 진행 중 설문 자동 갱신 ─────────────────────────────────────
-  // 학생이 제출해도 교사 화면은 스스로 바뀌지 않는다(이 프로젝트에는 Realtime 구독이 없다).
-  // 마감하지 않은 설문을 열어둔 동안에만 제출 현황을 다시 읽어 학생 카드 색을 맞춘다.
-  // 마감된 설문은 응답이 더 늘지 않으므로 폴링하지 않는다.
+  // 마감하지 않은 설문을 열어둔 동안 학생이 제출하면 방송을 듣고 현황을 다시 읽는다(lib/use-live-poll.ts).
+  // 마감된 설문은 응답이 더 늘지 않으므로 듣지도 묻지도 않는다.
   const isSurveyOpen = Boolean(selectedSurvey && !selectedSurvey.closed_at);
 
-  // 인터벌 콜백은 만들어질 때의 값을 붙잡으므로, 매 렌더의 최신 값을 ref로 건네준다.
-  const pollBusyRef = useRef(false);
-  pollBusyRef.current = Boolean(detailStudentId) || closing || creating;
-  const pollRunningRef = useRef(false);
-
-  useEffect(() => {
-    if (!selectedSurveyId || !isSurveyOpen) return;
-
-    const refresh = async () => {
-      // 브라우저 탭이 뒤에 있거나 창이 최소화됐으면 읽지 않는다.
-      if (document.hidden) return;
-      // 학생 상세 모달을 보고 있거나 저장 중이면 건너뛴다. 앞선 요청이 안 끝났어도 겹쳐 쏘지 않는다.
-      if (pollBusyRef.current || pollRunningRef.current) return;
-
-      pollRunningRef.current = true;
-      try {
-        await loadStudentGrid(selectedSurveyId, true);
-      } finally {
-        pollRunningRef.current = false;
-      }
-    };
-
-    // 다른 탭에 갔다 돌아왔을 때는 다음 주기를 기다리지 않고 바로 맞춘다.
-    const onVisibilityChange = () => { if (!document.hidden) refresh(); };
-
-    const timer = window.setInterval(refresh, SURVEY_POLL_INTERVAL_MS);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSurveyId, isSurveyOpen]);
+  useLivePoll(() => loadStudentGrid(selectedSurveyId, true), {
+    classId,
+    signals: ['survey'],
+    enabled: Boolean(selectedSurveyId) && isSurveyOpen,
+    // 학생 상세 모달을 보고 있거나 저장 중이면 미룬다.
+    busy: Boolean(detailStudentId) || closing || creating,
+  });
 
   const onRefreshAll = async () => {
     // 설문 목록·학생 격자·결과 보고서는 서로 기다릴 이유가 없어 함께 다시 읽는다.
@@ -655,7 +629,7 @@ export default function RelationshipDashboard({ classId }: { classId: string }) 
             )}
           </div>
 
-          {/* 진행 중 설문 — 제출 현황은 15초마다 저절로 갱신된다 */}
+          {/* 진행 중 설문 — 학생이 제출하면 현황이 저절로 갱신된다 */}
           {selectedSurvey && !selectedSurvey.closed_at && studentGrid.length > 0 && (
             <p className="hint" style={{ margin: 0, fontSize: 12 }}>
               제출{' '}

@@ -10,6 +10,7 @@ import {
   LAST_MATERIAL_AFTER_FEEDBACK_MESSAGE,
   SUBMISSION_COLUMNS,
 } from '@/lib/learning-access';
+import { notifyClass } from '@/lib/class-signal';
 import { loadStudentLearningDetail } from '@/lib/learning-detail';
 
 // 학생 결과물 링크 삭제
@@ -58,7 +59,10 @@ export async function DELETE(_: Request, { params }: Params) {
   const submitted = await recalcSubmissionStatus(submission);
 
   // 갱신된 상세를 함께 실어 보낸다 — 화면이 상세를 다시 GET 하지 않아도 되게.
-  const detail = await loadStudentLearningDetail(access.student.id, access.activity);
+  const [detail] = await Promise.all([
+    loadStudentLearningDetail(access.student.id, access.activity),
+    notifyClass(access.activity.class_id, 'learning'),
+  ]);
 
   return NextResponse.json({ ok: true, submitted, detail });
 }

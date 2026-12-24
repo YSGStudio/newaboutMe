@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { z } from 'zod';
+import { notifyClass } from '@/lib/class-signal';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { denyLettersDisabled, requireStudentSession } from '@/lib/student-session';
 
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
     .single();
 
   if (error) return serverError(error);
+  await notifyClass(auth.student.class_id, 'letters');
 
   return NextResponse.json({ letter: data }, { status: 201 });
 }

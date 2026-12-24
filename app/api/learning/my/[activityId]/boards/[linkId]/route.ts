@@ -11,6 +11,7 @@ import {
   SUBMISSION_COLUMNS,
   type LearningSubmissionRow,
 } from '@/lib/learning-access';
+import { notifyClass } from '@/lib/class-signal';
 import { loadStudentLearningDetail } from '@/lib/learning-detail';
 import { evidenceViews } from '@/lib/learning-boards';
 
@@ -62,6 +63,9 @@ export async function DELETE(_: Request, { params }: Params) {
   const { error } = await supabaseAdmin.from('learning_submission_boards').delete().eq('id', c.link.id);
   if (error) return serverError(error);
   const submitted = await recalcSubmissionStatus(c.submission);
-  const detail = await loadStudentLearningDetail(c.access.student.id, c.access.activity);
+  const [detail] = await Promise.all([
+    loadStudentLearningDetail(c.access.student.id, c.access.activity),
+    notifyClass(c.access.activity.class_id, 'learning'),
+  ]);
   return NextResponse.json({ ok: true, submitted, detail });
 }

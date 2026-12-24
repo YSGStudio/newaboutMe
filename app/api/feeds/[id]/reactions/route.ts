@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
+import { notifyClass } from '@/lib/class-signal';
 import { requireStudentSession } from '@/lib/student-session';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { reactionSchema } from '@/lib/validators';
@@ -51,5 +52,6 @@ export async function POST(req: Request, { params }: Params) {
   );
 
   if (error) return serverError(error);
+  await notifyClass(auth.student.class_id, 'feed');
   return NextResponse.json({ ok: true });
 }

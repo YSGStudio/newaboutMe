@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildLearningSubjectPrompt } from '@/lib/ai/learningSubjectReportPrompt';
+import { LEARNING_SUBJECT_SYSTEM_PROMPT, applyEndingFixes, buildLearningSubjectPrompt, wrongEndingSentences } from '@/lib/ai/learningSubjectReportPrompt';
 import type { AiSubjectRecords } from '@/lib/ai/learningSubjectReportData';
 
 const records: AiSubjectRecords[] = [
@@ -35,6 +35,31 @@ describe('buildLearningSubjectPrompt', () => {
     expect(prompt).toContain('교사 코멘트: "검산 습관이 좋음"');
     expect(prompt).toContain('평가요소 문제 만들기: 보통');
     expect(prompt).toContain('교사 서술 피드백: "풀이 과정을 차근차근 설명함"');
+  });
+
+  it('문장 끝(~할 수 있음/~임)과 전반적인 수행능력을 요구한다', () => {
+    for (const text of [LEARNING_SUBJECT_SYSTEM_PROMPT, buildLearningSubjectPrompt(7, records, ['수학'])]) {
+      expect(text).toContain('~할 수 있음.');
+      expect(text).toContain('~임.');
+      expect(text).toContain('전반적인 수행능력');
+    }
+    expect(LEARNING_SUBJECT_SYSTEM_PROMPT).not.toContain('과거형');
+  });
+
+  it('두 어미로 끝나지 않은 문장만 찾아낸다', () => {
+    expect(wrongEndingSentences('정확하게 계산할 수 있음. 능력이 우수한 편임.')).toEqual([]);
+    expect(wrongEndingSentences('0.5를 계산할 수 있음. 태도가 좋음. 그림으로 설명함. 성장할 가능성이 있음.')).toEqual([
+      '태도가 좋음.', '그림으로 설명함.', '성장할 가능성이 있음.',
+    ]);
+  });
+
+  it('고친 문장만 제자리에 끼우고, 고친 결과가 이상하면 원래 문장을 둔다', () => {
+    const content = '정확히 계산할 수 있음. 태도가 좋음. 그림으로 설명함.';
+    const wrong = ['태도가 좋음.', '그림으로 설명함.'];
+    expect(applyEndingFixes(content, wrong, ['태도가 좋은 편임.', '그림으로 설명한다.'])).toBe(
+      '정확히 계산할 수 있음. 태도가 좋은 편임. 그림으로 설명함.',
+    );
+    expect(applyEndingFixes(content, wrong, ['태도가 좋은 편임.'])).toBe(content);
   });
 
   it('고른 과목만 넣는다', () => {
