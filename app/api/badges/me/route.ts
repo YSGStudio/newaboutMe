@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireStudentSession } from '@/lib/student-session';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { ACTIVE_BADGES, BADGES, backfillBadges, ClassTitleSetting } from '@/lib/badges';
+import { ACTIVE_BADGES, BADGES, backfillBadges, ClassTitleSetting, countReflections } from '@/lib/badges';
 
 export async function GET() {
   const auth = await requireStudentSession();
@@ -37,20 +37,22 @@ export async function GET() {
     }
   }
 
-  // 소급 적용: 미획득 뱃지가 있으면 전체 조건 재검사
-  const { count: earnedCount, error: countError } = await supabaseAdmin
+  // 소급 적용: 지급 중인 뱃지 중 아직 못 받은 게 있으면 전체 조건 재검사.
+  // 지급을 멈춘(retired) 뱃지까지 세면 그만큼 부풀어 재검사를 건너뛰므로 지급 중인 것만 비교한다.
+  const { data: earnedIdRows, error: earnedIdError } = await supabaseAdmin
     .from('student_badges')
-    .select('id', { count: 'exact', head: true })
+    .select('badge_id')
     .eq('student_id', sid);
 
-  if (countError) {
-    console.error('[badges/me] student_badges 조회 실패 (마이그레이션 미적용 가능성):', countError.message);
+  if (earnedIdError) {
+    console.error('[badges/me] student_badges 조회 실패 (마이그레이션 미적용 가능성):', earnedIdError.message);
   }
 
-  const totalEnabled = enabledBadgeIds
-    ? ACTIVE_BADGES.filter((b) => enabledBadgeIds.has(b.id)).length
-    : ACTIVE_BADGES.length;
-  if ((earnedCount ?? 0) < totalEnabled) {
+  const earnedIds = new Set((earnedIdRows ?? []).map((r: { badge_id: string }) => r.badge_id));
+  const missingActive = ACTIVE_BADGES.some(
+    (b) => (!enabledBadgeIds || enabledBadgeIds.has(b.id)) && !earnedIds.has(b.id),
+  );
+  if (missingActive) {
     await backfillBadges(supabaseAdmin, sid, enabledBadgeIds, classTitles);
   }
 
@@ -64,7 +66,7 @@ export async function GET() {
     supabaseAdmin.from('student_badges').select('badge_id, earned_at').eq('student_id', sid),
     supabaseAdmin.from('students').select('badge_count, title').eq('id', sid).single(),
     supabaseAdmin.from('emotion_feeds').select('id', { count: 'exact', head: true }).eq('student_id', sid),
-    supabaseAdmin.from('eval_reflections').select('id', { count: 'exact', head: true }).eq('student_id', sid),
+    countReflections(supabaseAdmin, sid),
     supabaseAdmin.from('letters').select('id', { count: 'exact', head: true }).eq('sender_id', sid),
   ]);
 
@@ -86,7 +88,7 @@ export async function GET() {
     title: studentRow.data?.title ?? '별빛 새싹',
     stats: {
       emotionCount:    emotionResult.count    ?? 0,
-      reflectionCount: reflectionResult.count ?? 0,
+      reflectionCount: reflectionResult,
       letterSentCount: letterResult.count     ?? 0,
     },
   });

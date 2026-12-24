@@ -18,7 +18,7 @@ export type BadgeDef = {
 };
 
 export const BADGES: BadgeDef[] = [
-  // 감정 기록 (6개)
+  // 감정 기록 (8개)
   { id: 'emotion_first',    name: '첫 별빛',     icon: '⭐', category: 'emotion',     categoryColor: '#fbbf24', condition: '감정 기록 첫 1회' },
   { id: 'emotion_10',       name: '감정 탐험가',  icon: '🗺️', category: 'emotion',     categoryColor: '#fbbf24', condition: '감정 기록 누적 10회' },
   { id: 'emotion_30',       name: '감정 수집가',  icon: '🎒', category: 'emotion',     categoryColor: '#fbbf24', condition: '감정 기록 누적 30회' },
@@ -26,13 +26,16 @@ export const BADGES: BadgeDef[] = [
   { id: 'emotion_7days',    name: '7일의 기록',   icon: '🔥', category: 'emotion',     categoryColor: '#fbbf24', condition: '7일 연속 감정 기록' },
   { id: 'emotion_rainbow',  name: '감정 무지개',  icon: '🌈', category: 'emotion',     categoryColor: '#fbbf24', condition: '6가지 감정 카테고리 모두 기록' },
   { id: 'emotion_10types',  name: '감정 만물상',  icon: '🎭', category: 'emotion',     categoryColor: '#fbbf24', condition: '10가지 감정 종류 기록' },
-  // 계획 관리 (6개) — 2026-10-09 일일계획 기능을 삭제하면서 지급을 멈췄다(retired).
+  // 백일의 기적 — 원래 계획 뱃지("모든 계획 체크 누적 100일")였다. 일일계획 삭제로 지급이 멈춰
+  // 대부분의 학생이 20개를 채울 수 없게 되자 2026-12-04 "감정 기록 100일"로 조건을 바꿔 되살렸다.
+  // 이미 받은 학생이 그대로 갖고 있도록 id는 plan_check_100을 유지한다.
+  { id: 'plan_check_100',   name: '백일의 기적',  icon: '💯', category: 'emotion',     categoryColor: '#fbbf24', condition: '감정 기록한 날 누적 100일' },
+  // 계획 관리 (5개) — 2026-10-09 일일계획 기능을 삭제하면서 지급을 멈췄다(retired).
   // 이미 받은 학생의 도감·뱃지 수·별빛 캐릭터는 그대로 두기 위해 정의는 남긴다.
   { id: 'plan_first',       name: '첫 계획',      icon: '✅', category: 'plan',        categoryColor: '#22c55e', condition: '계획 처음으로 완료', retired: true },
   { id: 'plan_perfect_1',   name: '오늘도 실천',  icon: '🌱', category: 'plan',        categoryColor: '#22c55e', condition: '계획 달성률 100% 처음 달성', retired: true },
   { id: 'plan_perfect_5',   name: '작은 실천가',  icon: '🏅', category: 'plan',        categoryColor: '#22c55e', condition: '계획 달성률 100% 누적 5회', retired: true },
   { id: 'plan_perfect_30',  name: '큰 실천가',    icon: '🏆', category: 'plan',        categoryColor: '#22c55e', condition: '계획 달성률 100% 누적 30일', retired: true },
-  { id: 'plan_check_100',   name: '백일의 기적',  icon: '💯', category: 'plan',        categoryColor: '#22c55e', condition: '모든 계획 체크 누적 100일', retired: true },
   { id: 'plan_perfect_day', name: '완벽한 하루',  icon: '🌙', category: 'plan',        categoryColor: '#22c55e', condition: '감정 기록 + 계획 달성률 100%를 같은 날 달성', retired: true },
   // 성찰일기 (4개)
   { id: 'reflection_first', name: '첫 성찰',      icon: '📖', category: 'reflection',  categoryColor: '#3b82f6', condition: '성찰일기 첫 작성' },
@@ -51,7 +54,7 @@ export const BADGE_MAP = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 export const ACTIVE_BADGES = BADGES.filter((b) => !b.retired);
 
 const TRIGGER_BADGE_IDS: Record<BadgeTrigger, string[]> = {
-  emotion_save:    ['emotion_first', 'emotion_10', 'emotion_30', 'emotion_100', 'emotion_7days', 'emotion_rainbow', 'emotion_10types'],
+  emotion_save:    ['emotion_first', 'emotion_10', 'emotion_30', 'emotion_100', 'emotion_7days', 'emotion_rainbow', 'emotion_10types', 'plan_check_100'],
   reflection_save: ['reflection_first', 'reflection_5', 'reflection_10', 'reflection_20'],
   mail_send:       ['letter_first', 'letter_10', 'letter_20'],
 };
@@ -159,6 +162,25 @@ type BadgeStats = {
   letterCount: number | null;
 };
 
+/**
+ * 성찰 뱃지에 쓰는 성찰 횟수. 도감의 "성찰일기 ○회"도 같은 값을 보여 준다.
+ * 평가피드백(eval_reflections)은 축소 예정이고 배움성찰이 그 자리를 이어받아 두 기능을 합쳐 센다.
+ * 배움성찰은 활동 하나에 질문이 여럿일 수 있으므로 "답을 쓴 제출물 1건"을 1회로 센다.
+ */
+export async function countReflections(supabase: SupabaseClient, studentId: string): Promise<number> {
+  const [evalRes, learningRes] = await Promise.all([
+    supabase.from('eval_reflections').select('id', { count: 'exact', head: true }).eq('student_id', studentId),
+    supabase
+      .from('learning_submissions')
+      .select('id,learning_submission_answers!inner(id)')
+      .eq('student_id', studentId)
+      .neq('learning_submission_answers.answer', ''),
+  ]);
+  // 한 제출물에 답이 여러 개 붙으므로 제출물 id 기준으로 중복을 제거한다.
+  const learningCount = new Set(((learningRes.data ?? []) as { id: string }[]).map((row) => row.id)).size;
+  return (evalRes.count ?? 0) + learningCount;
+}
+
 // 검사할 뱃지들이 필요로 하는 테이블만 골라 각 1회씩 조회한다.
 // (기존에는 뱃지마다 개별 쿼리를 날려 요청당 최대 15~20 쿼리가 발생했음)
 async function loadBadgeStats(
@@ -166,27 +188,16 @@ async function loadBadgeStats(
   studentId: string,
   badgeIds: string[],
 ): Promise<BadgeStats> {
-  const needsEmotion = badgeIds.some((id) => id.startsWith('emotion_'));
+  // plan_check_100(백일의 기적)은 id만 예전 그대로이고 감정 기록으로 판정한다.
+  const needsEmotion = badgeIds.some((id) => id.startsWith('emotion_') || id === 'plan_check_100');
   const needsReflection = badgeIds.some((id) => id.startsWith('reflection_'));
   const needsLetters = badgeIds.some((id) => id.startsWith('letter_'));
 
-  const [emotionRes, reflectionRes, learningReflectionRes, letterRes] = await Promise.all([
+  const [emotionRes, reflectionCount, letterRes] = await Promise.all([
     needsEmotion
       ? supabase.from('emotion_feeds').select('emotion_type,created_at').eq('student_id', studentId)
       : Promise.resolve(null),
-    // 성찰 횟수는 두 기능을 합쳐 센다.
-    // 평가피드백(eval_reflections)은 축소 예정이고, 배움성찰이 그 자리를 이어받는다.
-    // 배움성찰은 활동 하나에 질문이 여럿일 수 있으므로 "답을 쓴 제출물 1건"을 1회로 센다.
-    needsReflection
-      ? supabase.from('eval_reflections').select('id', { count: 'exact', head: true }).eq('student_id', studentId)
-      : Promise.resolve(null),
-    needsReflection
-      ? supabase
-          .from('learning_submissions')
-          .select('id,learning_submission_answers!inner(id)')
-          .eq('student_id', studentId)
-          .neq('learning_submission_answers.answer', '')
-      : Promise.resolve(null),
+    needsReflection ? countReflections(supabase, studentId) : Promise.resolve(null),
     needsLetters
       ? supabase.from('letters').select('id', { count: 'exact', head: true }).eq('sender_id', studentId)
       : Promise.resolve(null),
@@ -207,16 +218,9 @@ async function loadBadgeStats(
     emotion = { total: rows.length, typeCount: types.size, categoryCount: categories.size, recordedDates };
   }
 
-  // 배움성찰은 한 제출물에 답이 여러 개 붙으므로 제출물 id 기준으로 중복을 제거한다.
-  const learningReflectionCount = learningReflectionRes
-    ? new Set(((learningReflectionRes.data ?? []) as { id: string }[]).map((row) => row.id)).size
-    : 0;
-
   return {
     emotion,
-    reflectionCount: reflectionRes || learningReflectionRes
-      ? (reflectionRes?.count ?? 0) + learningReflectionCount
-      : null,
+    reflectionCount,
     letterCount: letterRes ? letterRes.count ?? 0 : null,
   };
 }
@@ -246,6 +250,8 @@ function checkCondition(stats: BadgeStats, badgeId: string): boolean {
       return (stats.emotion?.categoryCount ?? 0) >= 6;
     case 'emotion_10types':
       return (stats.emotion?.typeCount ?? 0) >= 10;
+    case 'plan_check_100':
+      return (stats.emotion?.recordedDates.size ?? 0) >= 100;
 
     // ── 성찰일기 ──────────────────────────────────────────
     case 'reflection_first':

@@ -296,6 +296,8 @@ export default function StudentPage() {
   const [evalFeedbackEnabled, setEvalFeedbackEnabled] = useState(false);
   const [studentTitle, setStudentTitle] = useState('별빛 새싹');
   const [studentBadgeCount, setStudentBadgeCount] = useState(0);
+  // 도감에 보이는 뱃지 수(학급에서 켠 뱃지 + 이미 받은 지급 중지 뱃지). 도감 화면과 같은 기준이다.
+  const [studentBadgeTotal, setStudentBadgeTotal] = useState(0);
   const badgeProfileRequest = useRef<AbortController | null>(null);
   const [settingsInterval] = useState(() => 60_000 + Math.floor(Math.random() * 15_000));
   const [badgeStats, setBadgeStats] = useState({ emotionCount: 0, reflectionCount: 0, letterSentCount: 0 });
@@ -830,6 +832,7 @@ export default function StudentPage() {
     setComposeContent('');
     setStudentTitle('별빛 새싹');
     setStudentBadgeCount(0);
+    setStudentBadgeTotal(0);
     setBadgeStats({ emotionCount: 0, reflectionCount: 0, letterSentCount: 0 });
     setBadgePopupQueue([]);
     setMessage('로그아웃 되었습니다.');
@@ -844,6 +847,7 @@ export default function StudentPage() {
       const d = await api<BadgeProfile>('/api/badges/me', { signal: controller.signal });
       if (controller.signal.aborted) return;
       setStudentBadgeCount(d.badgeCount);
+      setStudentBadgeTotal(d.badges.filter((b) => b.isEnabled).length);
       setStudentTitle(d.title);
       if (d.stats) setBadgeStats(d.stats);
     } catch {
@@ -1097,7 +1101,10 @@ export default function StudentPage() {
           {/* 뱃지 수 + 버튼 */}
           <div style={{ flexShrink: 0, textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#6366f1' }}>
-              {studentBadgeCount}<span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 500 }}>/20</span>
+              {studentBadgeCount}
+              {studentBadgeTotal > 0 && (
+                <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 500 }}>/{studentBadgeTotal}</span>
+              )}
             </p>
             <p style={{ margin: 0, fontSize: 10, color: '#64748b' }}>뱃지</p>
           </div>

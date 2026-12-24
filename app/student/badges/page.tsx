@@ -45,8 +45,8 @@ export default function BadgesPage() {
 
   const titleMeta = TITLE_META[title] ?? null;
   const enabledBadges = badges.filter((b) => b.isEnabled);
-  const totalEnabled = enabledBadges.length || 20;
-  const progressRatio = Math.min(badgeCount / totalEnabled, 1);
+  const totalEnabled = enabledBadges.length;
+  const progressRatio = totalEnabled > 0 ? Math.min(badgeCount / totalEnabled, 1) : 0;
 
 
   return (
