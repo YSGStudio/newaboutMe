@@ -4,7 +4,7 @@
  * LetterThreads — 교사 별빛메일 탭의 "두 학생 대화" 목록.
  *
  * 편지마다 한 줄씩 늘어놓으면 보낸 편지와 답장이 따로 흩어져 맥락을 잡기 어려워서,
- * 같은 두 학생이 주고받은 편지를 하나의 대화로 묶고 펼치면 시간순으로 보여줍니다.
+ * 같은 두 학생이 주고받은 편지를 하나의 대화로 묶고 펼치면 최근 편지부터(최신이 맨 위) 보여줍니다.
  * DB에는 "어느 편지에 대한 답장인지" 연결 정보가 없으므로, 묶는 기준은 두 학생의 짝입니다.
  *
  * - 대화에는 읽음처리한 지난 편지도 함께 보여줍니다(맥락을 위해). 새 편지는 따로 표시합니다.
@@ -70,13 +70,14 @@ export default function LetterThreads<T extends ThreadLetter>({ letters, visible
       {threads.map((thread) => {
         const isOpen = searching !== toggled.has(thread.key);
         const last = thread.letters[thread.letters.length - 1];
-        // 새 편지는 모두 보이도록, 최근 편지와 가장 오래된 새 편지 중 앞쪽부터 보여줍니다.
+        // 새 편지는 모두 보이도록, 최근 편지와 가장 오래된 새 편지 중 더 오래된 쪽까지 보여줍니다.
         const firstNew = thread.letters.findIndex((row) => !row.teacher_archived_at);
         const recentStart = Math.max(0, thread.letters.length - RECENT_COUNT);
         const start = searching || showAll.has(thread.key)
           ? 0
           : firstNew === -1 ? recentStart : Math.min(recentStart, firstNew);
-        const shownLetters = thread.letters.slice(start);
+        // 묶음은 시간순이라 뒤집어서 최근 편지를 맨 위에 둡니다.
+        const shownLetters = thread.letters.slice(start).reverse();
         const bodyId = `letter-thread-${thread.key.replace('|', '-')}`;
         return (
           <section key={thread.key} className={`letter-thread${thread.newCount > 0 ? ' is-new' : ''}${isOpen ? ' is-open' : ''}`}>
@@ -107,13 +108,6 @@ export default function LetterThreads<T extends ThreadLetter>({ letters, visible
 
             {isOpen && (
               <ol id={bodyId} className="letter-thread-body">
-                {start > 0 && (
-                  <li className="letter-thread-more">
-                    <button type="button" className="sb-comments-more" onClick={() => revealAll(thread.key)}>
-                      ▴ 이전 편지 {start}통 더 보기
-                    </button>
-                  </li>
-                )}
                 {shownLetters.map((letter) => {
                   const fromLeft = letter.sender_id === thread.left.id;
                   const isMatch = searching && visibleIds.has(letter.id);
@@ -144,6 +138,13 @@ export default function LetterThreads<T extends ThreadLetter>({ letters, visible
                     </li>
                   );
                 })}
+                {start > 0 && (
+                  <li className="letter-thread-more">
+                    <button type="button" className="sb-comments-more" onClick={() => revealAll(thread.key)}>
+                      ▾ 이전 편지 {start}통 더 보기
+                    </button>
+                  </li>
+                )}
               </ol>
             )}
           </section>
