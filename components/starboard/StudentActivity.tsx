@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import Notice from '@/components/ui/Notice';
 import { useLoad } from '@/components/starboard/useLoad';
+import type { Criterion } from '@/lib/starboard/criteria';
+import { averageOutOf5 } from '@/lib/starboard/peer';
 import { useSb } from './context';
 import StudentIdentity from './StudentIdentity';
 
 type Student = { id: string; name: string; student_number: number };
 type PeerReview = { reviewer_student_id: string; target_student_id: string; stars: Record<string, number> };
-type ActivityData = { board: { title: string }; summary: { students: Student[] }; reviews: PeerReview[] };
+type ActivityData = { board: { title: string }; summary: { students: Student[] }; criteria: Criterion[]; reviews: PeerReview[] };
 
 const MODES = [
   ['table', '평가표'],
@@ -22,16 +24,17 @@ export default function StudentActivity({ boardId, onClose }: { boardId: string;
   const [sort, setSort] = useState('number');
   const { data, error } = useLoad(() => api<ActivityData>(`/boards/${boardId}/students`), [api, boardId]);
   if (!data) return error ? <Notice type="error" message={error} /> : <p className="hint">불러오는 중...</p>;
-  const { board: { title }, summary: { students }, reviews } = data;
+  const { board: { title }, summary: { students }, criteria, reviews } = data;
   const roster = [...students].sort((a, b) => a.student_number - b.student_number || a.name.localeCompare(b.name, 'ko'));
   const scoresByStudent = new Map(roster.map((student) => [student.id, new Map<string, number>()]));
   const submissionsByStudent = new Map(roster.map((student) => [student.id, 0]));
   for (const review of reviews) {
     const received = scoresByStudent.get(review.target_student_id);
     if (!received || !submissionsByStudent.has(review.reviewer_student_id) || review.reviewer_student_id === review.target_student_id) continue;
-    const stars = Object.values(review.stars ?? {}).filter((score) => Number.isInteger(score) && score >= 1 && score <= 5);
-    if (stars.length === 0) continue;
-    received.set(review.reviewer_student_id, stars.reduce((sum, score) => sum + score, 0) / stars.length);
+    // 별 개수가 아니라 5점 만점으로 바꾼 점수 — 평가 보기 창과 같은 계산(3단계 기준이면 별 3개가 5점)
+    const score = averageOutOf5(criteria, review.stars ?? {});
+    if (score === null) continue;
+    received.set(review.reviewer_student_id, score);
     submissionsByStudent.set(review.reviewer_student_id, (submissionsByStudent.get(review.reviewer_student_id) ?? 0) + 1);
   }
   const activity = roster.map((student) => {

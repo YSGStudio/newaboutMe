@@ -33,8 +33,8 @@ export function levelToStars(c: Criterion, levelIndex: number | undefined): numb
   return 1 + c.levels.filter((x) => x.score < l.score).length;
 }
 
-/** 기준별 별점들의 총평균을 5점 만점으로 (기준마다 단계 수가 달라도 비교할 수 있게) */
-export function overallOutOf5(criteria: Criterion[], stars: Record<string, number | null | undefined>): number | null {
+/** 기준별 별점들의 총평균을 5점 만점으로 (기준마다 단계 수가 달라도 비교할 수 있게). 반올림하지 않은 값 */
+export function averageOutOf5(criteria: Criterion[], stars: Record<string, number | null | undefined>): number | null {
   const parts = criteria
     .map((c) => {
       const v = stars[c.id];
@@ -42,7 +42,13 @@ export function overallOutOf5(criteria: Criterion[], stars: Record<string, numbe
     })
     .filter((v): v is number => v !== null);
   if (parts.length === 0) return null;
-  return Math.round((parts.reduce((a, b) => a + b, 0) / parts.length) * 10) / 10;
+  return parts.reduce((a, b) => a + b, 0) / parts.length;
+}
+
+/** averageOutOf5를 소수 첫째 자리까지 */
+export function overallOutOf5(criteria: Criterion[], stars: Record<string, number | null | undefined>): number | null {
+  const average = averageOutOf5(criteria, stars);
+  return average === null ? null : Math.round(average * 10) / 10;
 }
 
 /** 교사 평가를 기준별 별점으로 */

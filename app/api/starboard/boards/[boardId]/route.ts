@@ -1,14 +1,31 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { requireActor } from '@/lib/starboard/actor';
+import { requireActor, type Actor } from '@/lib/starboard/actor';
 import { requireBoardTeacher, who } from '@/lib/starboard/access';
 import { cleanTemplate } from '@/lib/starboard/card-fields';
 import type { BoardView } from '@/lib/starboard/types';
+import { sharedBoard } from '@/lib/starboard/shared-reads';
+import { studentView } from '@/lib/starboard/student-view';
 import { cleanBoardTitle } from '@/lib/starboard/inputs';
 import { dbFail, isUuid, jsonError, notFoundResponse, readJson } from '@/lib/starboard/http';
 import { boardFilePaths, descendantBoardIds, removeStoragePaths, signPathsCached } from '@/lib/starboard/storage';
 
 type Params = { params: { boardId: string } };
+
+/**
+ * 학생 화면을 반 전체가 나눠 쓰는 사본에서 만든다(2026-12-24, shared-reads.ts·student-view.ts).
+ * 가리기가 걸린 작업장이면 'personal' — 아래 GET이 예전처럼 DB 함수로 학생별 화면을 받는다.
+ *   ?fresh=1       방금 저장했거나 구조가 바뀌었다. 지금부터 새로 읽은 것만 쓴다.
+ *   ?since=<시각>  이 변경 시각까지 들어 있는 사본만 쓴다.
+ */
+async function fromShared(actor: Extract<Actor, { kind: 'student' }>, boardId: string, sp: URLSearchParams) {
+  const since = Date.parse(sp.get('since') ?? '');
+  const { value, at } = await sharedBoard(boardId, {
+    fresh: sp.get('fresh') === '1',
+    accept: Number.isNaN(since) ? undefined : (s) => !s || Date.parse(s.view.content_at ?? '') >= since,
+  });
+  return { view: value && studentView(value, { id: actor.id, classId: actor.classId }), ageMs: Date.now() - at };
+}
 
 /**
  * 작업장 화면 데이터(원본 get_board_view). 가리기로 숨긴 데이터는 응답에 없다.
@@ -22,7 +39,17 @@ export async function GET(req: Request, { params }: Params) {
   if ('error' in auth) return auth.error;
   if (!isUuid(params.boardId)) return notFoundResponse();
   // 작업장에서 학생은 등록된 기준을 볼 수 있다. 점수와 피드백은 기존 공개 규칙을 따른다.
-  const wantRubric = new URL(req.url).searchParams.get('rubric') === '1';
+  const sp = new URL(req.url).searchParams;
+  const wantRubric = sp.get('rubric') === '1';
+  if (auth.actor.kind === 'student' && wantRubric) {
+    try {
+      const { view, ageMs } = await fromShared(auth.actor, params.boardId, sp);
+      if (!view) return notFoundResponse();
+      if (view !== 'personal') return NextResponse.json({ view: await withThumbs(view), age_ms: ageMs });
+    } catch (e) {
+      return dbFail(e as { message: string; code?: string });
+    }
+  }
   const { data, error } = await supabaseAdmin.rpc('sb_open_board', {
     p_board: params.boardId,
     ...who(auth.actor),
@@ -30,12 +57,14 @@ export async function GET(req: Request, { params }: Params) {
   });
   if (error) return dbFail(error);
   if (!data) return notFoundResponse();
-  const view = data as BoardView;
+  return NextResponse.json({ view: await withThumbs(data as BoardView) });
+}
+
+async function withThumbs(view: BoardView): Promise<BoardView> {
   // 카드 미리보기(썸네일) 주소를 함께 준다. 화면에 들어 있는 경로 = 이 사람이 볼 수 있는 경로(가리기 적용)라
   // 서명 URL 라우트를 따로 부르지 않아도 같은 규칙이다. 실패하면 빼고 보낸다(화면이 따로 받는다).
   const thumbs = view.cards.flatMap((c) => c.attachments.flatMap((a) => (a.thumb_path ? [a.thumb_path] : [])));
-  if (thumbs.length) view.signed_urls = await signPathsCached(thumbs);
-  return NextResponse.json({ view });
+  return thumbs.length ? { ...view, signed_urls: await signPathsCached(thumbs) } : view;
 }
 
 const HIDE = ['off', 'hidden', 'count', 'anonymous'];

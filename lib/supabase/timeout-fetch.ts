@@ -1,3 +1,5 @@
+import { recordSupabaseCall } from './health';
+
 /**
  * 서버에서 Supabase를 부를 때 쓰는 제한 시간 있는 fetch (2026-12-03).
  *
@@ -13,14 +15,21 @@ const STORAGE_TIMEOUT_MS = 60_000;
 
 export const timeoutFetch: typeof fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  const limit = url.includes('/storage/v1/') ? STORAGE_TIMEOUT_MS : DATA_TIMEOUT_MS;
+  const isStorage = url.includes('/storage/v1/');
+  const limit = isStorage ? STORAGE_TIMEOUT_MS : DATA_TIMEOUT_MS;
+  const started = Date.now();
+  let status: number | null = null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(new DOMException(`Supabase 요청이 ${limit / 1000}초를 넘었습니다.`, 'TimeoutError')), limit);
   const signal = init?.signal ? AbortSignal.any([init.signal, ctrl.signal]) : ctrl.signal;
   try {
-    return await fetch(input, { ...init, signal });
+    const res = await fetch(input, { ...init, signal });
+    status = res.status;
+    return res;
   } finally {
     // 응답 머리를 받으면 타이머를 푼다(본문은 곧바로 읽는다)
     clearTimeout(timer);
+    // 파일 전송은 원래 오래 걸리므로 세지 않는다
+    if (!isStorage) recordSupabaseCall(Date.now() - started, status);
   }
 };

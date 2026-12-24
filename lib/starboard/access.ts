@@ -14,6 +14,7 @@ import type { Actor } from '@/lib/starboard/actor';
 import { forbiddenResponse, isUuid, notFoundResponse } from '@/lib/starboard/http';
 import type { Access, Project } from './types';
 import { dbFail } from './http';
+import { sharedProject } from './shared-reads';
 
 /** SQL 함수에 넘길 행위자 인자. 둘 중 하나만 채운다. */
 export function who(actor: Actor) {
@@ -38,8 +39,18 @@ export type ProjectContext = { actor: Actor; project: Project; isTeacher: boolea
 /** 프로젝트를 볼 수 있는가: 담임 교사, 또는 그 학급 학생(보관되지 않은 것만). */
 export async function loadProject(actor: Actor, projectId: string): Promise<ProjectContext | Fail> {
   if (!isUuid(projectId)) return { error: notFoundResponse() };
-  const { data } = await supabaseAdmin.from('sb_projects').select('*').eq('id', projectId).maybeSingle();
-  const project = data as Project | null;
+  let project: Project | null;
+  if (actor.kind === 'student') {
+    // 반 전체가 같은 행을 읽으므로 짧게 나눠 쓴다(shared-reads.ts)
+    try {
+      project = (await sharedProject(projectId)).value;
+    } catch (e) {
+      return { error: dbFail(e as { message: string; code?: string }) };
+    }
+  } else {
+    const { data } = await supabaseAdmin.from('sb_projects').select('*').eq('id', projectId).maybeSingle();
+    project = data as Project | null;
+  }
   if (!project) return { error: notFoundResponse() };
   if (actor.kind === 'teacher') {
     if (project.teacher_id !== actor.id) return { error: notFoundResponse() };

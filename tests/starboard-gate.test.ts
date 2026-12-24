@@ -8,10 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   teacher: vi.fn(),
   identity: vi.fn(),
+  busy: vi.fn(() => false),
   flags: { STARBOARD_STUDENT_ENABLED: false, STARBOARD_TEACHER_READ_ONLY: true },
 }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/supabase/health', () => ({ isSupabaseBusy: h.busy }));
 vi.mock('@/lib/auth', () => ({ requireTeacher: h.teacher }));
 vi.mock('@/lib/student-session', () => ({ requireStudentIdentity: h.identity, requireStudentSession: vi.fn() }));
 vi.mock('@/lib/features', () => ({
@@ -28,6 +30,7 @@ const status = (r: Awaited<ReturnType<typeof requireActor>>) => ('error' in r ? 
 beforeEach(() => {
   h.flags.STARBOARD_STUDENT_ENABLED = false;
   h.flags.STARBOARD_TEACHER_READ_ONLY = true;
+  h.busy.mockReturnValue(false);
   h.teacher.mockReset().mockResolvedValue({ teacher: { id: 't1', name: '교사' } });
   h.identity.mockReset().mockResolvedValue({ student: { id: 's1', name: '학생', class_id: 'c1' } });
 });
@@ -41,6 +44,14 @@ describe('학생 — 별빛보드를 내렸을 때', () => {
     h.flags.STARBOARD_STUDENT_ENABLED = true;
     expect(status(await requireActor(req('/boards/b', 'GET', 'student')))).toBe(200);
   });
+});
+
+it('DB가 밀리면 학생은 세션 확인 전에 503, 교사는 그대로', async () => {
+  h.flags.STARBOARD_STUDENT_ENABLED = true;
+  h.busy.mockReturnValue(true);
+  expect(status(await requireActor(req('/boards/b', 'GET', 'student')))).toBe(503);
+  expect(h.identity).not.toHaveBeenCalled();
+  expect(status(await requireActor(req('/boards/b', 'GET', 'teacher')))).toBe(200);
 });
 
 describe('교사 — 읽기 전용일 때', () => {

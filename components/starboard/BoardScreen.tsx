@@ -17,13 +17,22 @@ import { primeSignedUrls } from './attachments/useSignedUrls';
 import StudentStatusOverlay from './StudentStatusOverlay';
 
 /**
- * 남이 고친 내용 신호를 모아 받는 시간(ms): 첫 신호부터 5~10초 뒤에 한 번만 받는다(2026-12-03).
+ * 남이 고친 내용 신호를 모아 받는 시간(ms): 첫 신호부터 이만큼 뒤에 한 번만 받는다(2026-12-03).
+ * 교사는 5~10초. 학생은 30~60초이고 그 전에 보려면 "새 내용 보기"를 누른다(2026-12-24 사용자 결정).
  * 학생 20명 부하 시험에서 카드 한 장(사진 포함)이 신호 2~3개를 내고, 신호마다 반 전체가 화면을 다시 받아
  * 초당 16건쯤에서 Supabase 앞단이 멈췄다. 모아 받으면 연달아 바뀌어도 학생마다 한 번이다.
  * 내 카드는 낙관적 업데이트로 바로 보이고, 친구 카드만 몇 초 늦게 보인다.
  */
-const SIGNAL_GATHER_MIN_MS = 5_000;
-const SIGNAL_GATHER_SPREAD_MS = 5_000;
+const TEACHER_GATHER_MS = { min: 5_000, spread: 5_000 };
+const STUDENT_GATHER_MS = { min: 30_000, spread: 30_000 };
+
+/**
+ * 작업장 id → 내가 마지막으로 저장한 시각(ms). 저장 뒤의 화면을 아직 받지 못한 작업장만 들어 있다.
+ * 작업장을 옮겼다 돌아오면 이 저장이 들어 있는 화면을 새로 받는다(서버가 나눠 쓰는 사본에는 없을 수 있다).
+ */
+const unseenSaves = new Map<string, number>();
+
+const isNewer = (at: string | undefined, seen: string | null | undefined) => Boolean(at && !(seen && Date.parse(at) <= Date.parse(seen)));
 
 type Props = {
   project: Project;
@@ -50,22 +59,36 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
   /** 지금 화면을 읽기 직전의 작업장 변경 시각. 아래 신호 effect가 이미 받은 변경인지 가린다. */
   const seenAt = useRef<string | null>(null);
 
+  /** 지금까지 온 가장 새 내용 변경 시각 */
+  const latestSignalAt = useRef<string | undefined>(undefined);
+
   /** 받는 중인 요청과, 그사이 또 받아야 한다는 표시(겹쳐 쏘지 않고 끝난 뒤 한 번만 더 받는다) */
   const inFlight = useRef<Promise<void> | null>(null);
   const again = useRef(false);
+  /** 다음에 받을 화면에 내 저장·구조 변경이 꼭 들어 있어야 하는지(서버가 나눠 쓰는 사본을 건너뛴다) */
+  const needFresh = useRef(unseenSaves.has(boardId));
 
   const fetchView = useCallback(async () => {
+    const fresh = needFresh.current;
+    needFresh.current = false;
     try {
       const requestedAt = Date.now();
-      const r = await api<{ view: BoardView }>(`/boards/${boardId}?rubric=1`);
+      const query = new URLSearchParams({ rubric: '1' });
+      if (fresh) query.set('fresh', '1');
+      else if (latestSignalAt.current) query.set('since', latestSignalAt.current);
+      const r = await api<{ view: BoardView; age_ms?: number }>(`/boards/${boardId}?${query}`);
       primeSignedUrls(r.view.signed_urls);
       seenAt.current = r.view.content_at ?? null;
-      const next = { ...r.view, fetched_at: requestedAt };
+      // 나눠 쓰는 사본이면 그만큼 예전에 읽은 화면으로 적는다 — 내가 방금 저장한 카드를 칸반이 걷어 내지 않게
+      const next = { ...r.view, fetched_at: fresh ? requestedAt : requestedAt - (r.age_ms ?? 0) };
+      if (next.fetched_at > (unseenSaves.get(boardId) ?? Infinity)) unseenSaves.delete(boardId);
       setView(next);
       viewCache?.set(boardId, next);
       fromCache.current = false;
       setError('');
     } catch (e) {
+      // 받지 못했으면 다음에 받을 때도 새로 읽은 화면이어야 한다
+      if (fresh) needFresh.current = true;
       if (fromCache.current) {
         // 기억한 화면을 서버가 확인해 주지 않았다(권한이 사라졌거나 작업장이 지워졌을 수 있음) — 예전 화면을 남기지 않는다.
         viewCache?.delete(boardId);
@@ -102,42 +125,58 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
     return run;
   }, [fetchView]);
 
+  const markSaved = useCallback((at: number) => void unseenSaves.set(boardId, at), [boardId]);
+
+  /** 내가 저장했거나 구조가 바뀐 뒤: 지금부터 새로 읽은 화면을 받는다. */
+  const refetchFresh = useCallback(() => {
+    needFresh.current = true;
+    return refetchView();
+  }, [refetchView]);
+
   // 처음 열 때와 구조가 바뀔 때는 늘 다시 받는다. 내용 변경 신호는 이미 받은 화면보다 새로울 때만 받는다.
   // 내가 카드를 고치면 칸반이 저장 직후 화면을 한 번 받는데(onChanged), 다음 폴링이 같은 변경을 또 알려 와
   // 같은 화면을 두 번 받던 것을 막는다(2026-12-02). 남이 고친 변경은 시각이 더 새로우므로 그대로 받는다.
+  const gather = isTeacher ? TEACHER_GATHER_MS : STUDENT_GATHER_MS;
   const mine = signals.content[boardId] ?? 0;
   const signalAt = signals.contentAt[boardId];
   const handledStructure = useRef<number | null>(null);
-  /** 모아 받는 중인 타이머와, 그동안 온 가장 새 신호 시각 */
+  /** 모아 받는 중인 타이머 */
   const gatherTimer = useRef<number | null>(null);
-  const latestSignalAt = useRef<string | undefined>(signalAt);
   latestSignalAt.current = signalAt;
   useEffect(() => () => {
     if (gatherTimer.current) window.clearTimeout(gatherTimer.current);
   }, []);
   useEffect(() => {
+    const firstOpen = handledStructure.current === null;
     const structureChanged = handledStructure.current !== signals.structure;
     handledStructure.current = signals.structure;
-    const alreadySeen = Boolean(signalAt && seenAt.current && Date.parse(signalAt) <= Date.parse(seenAt.current));
-    if (!structureChanged && alreadySeen) return;
+    if (!structureChanged && !isNewer(signalAt, seenAt.current)) return;
     // 처음 열 때·구조가 바뀔 때는 바로 받는다.
     if (structureChanged) {
-      refetchView();
+      if (firstOpen) refetchView();
+      else refetchFresh();
       return;
     }
-    // 남이 고친 내용 신호는 모아서 한 번만 받는다(위 SIGNAL_GATHER_MIN_MS 주석). 이미 모으는 중이면 그 타이머가 함께 받는다.
-    // 새 신호가 와도 타이머를 다시 시작하지 않는다 — 계속 바뀌는 수업 중에도 최대 10초 안에는 받는다.
+    // 남이 고친 내용 신호는 모아서 한 번만 받는다(위 *_GATHER_MS 주석). 이미 모으는 중이면 그 타이머가 함께 받는다.
+    // 새 신호가 와도 타이머를 다시 시작하지 않는다 — 계속 바뀌는 수업 중에도 정한 시간 안에는 받는다.
     if (gatherTimer.current) return;
     gatherTimer.current = window.setTimeout(() => {
       gatherTimer.current = null;
-      const at = latestSignalAt.current;
       // 그사이 내 저장 뒤 다시 받기(onChanged)가 이미 이 변경까지 받았으면 건너뛴다
-      if (at && seenAt.current && Date.parse(at) <= Date.parse(seenAt.current)) return;
+      if (!isNewer(latestSignalAt.current, seenAt.current)) return;
       refetchView();
-    }, SIGNAL_GATHER_MIN_MS + Math.random() * SIGNAL_GATHER_SPREAD_MS);
-  }, [refetchView, signals.structure, mine, signalAt]);
+    }, gather.min + Math.random() * gather.spread);
+  }, [refetchView, refetchFresh, gather, signals.structure, mine, signalAt]);
 
   const b = view?.board;
+  /** 학생: 아직 받지 않은 새 내용이 있다 */
+  const hasNew = !isTeacher && Boolean(view) && isNewer(signalAt, view?.content_at);
+  const [showingNew, setShowingNew] = useState(false);
+  const showNew = async () => {
+    setShowingNew(true);
+    await refetchView();
+    setShowingNew(false);
+  };
   const path = useMemo(() => pathTo(tree, boardId), [tree, boardId]);
 
   /** 교사 아이콘 설정(글쓰기·평가) — 서버도 담임 교사만 받는다(requireBoardTeacher). */
@@ -147,7 +186,7 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
     try {
       await api(`/boards/${b.id}`, json('PATCH', patch));
       setError('');
-      await refetchView();
+      await refetchFresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : '바꾸지 못했습니다.');
     } finally {
@@ -174,7 +213,8 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
           <Notice type="error" message={error} />
           <Kanban
             view={view}
-            onChanged={refetchView}
+            onChanged={refetchFresh}
+            onSaved={markSaved}
             appearance="workspace"
             heading={
               <div className={canManage ? 'sb-board-heading has-tools' : 'sb-board-heading'}>
@@ -255,7 +295,11 @@ export default function BoardScreen({ project, boardId, tree, signals, viewCache
                 <span aria-hidden="true">📊</span> 학생별 활동
               </button>
             )}
-            status={isTeacher && b.kind === 'shared' && b.hide_mode !== 'off' && (
+            status={hasNew ? (
+              <button type="button" className="sb-btn ghost is-small" data-testid="show-new" disabled={showingNew} onClick={showNew}>
+                {showingNew ? '불러오는 중...' : <><span aria-hidden="true">✨</span> 새 내용 보기</>}
+              </button>
+            ) : isTeacher && b.kind === 'shared' && b.hide_mode !== 'off' && (
               <p className="sb-visibility-note">
                 <strong>학생에게 보이는 범위</strong>
                 {b.revealed ? ' · 현재 모두 공개 중' : ` · ${HIDE_MODE_LABEL[b.hide_mode]}`}

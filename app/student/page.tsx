@@ -21,6 +21,8 @@ import { SUBJECT_COLOR, DEFAULT_SUBJECT_COLOR } from '@/lib/subjects';
 import { EMOTION_CATEGORIES, EMOTION_META, EmotionCategoryType, EmotionType } from '@/types/domain';
 import type { AwardedBadge } from '@/lib/badges';
 import { studentApi as api } from '@/lib/api-client';
+import { waitIfReloading } from '@/lib/reload-guard';
+import useClassSignal from '@/lib/use-class-signal';
 import usePoll from '@/lib/use-poll';
 import { STARBOARD_STUDENT_ENABLED } from '@/lib/features';
 import { claimReward, retryPendingRewards } from '@/lib/reward-claim-client';
@@ -288,6 +290,7 @@ export default function StudentPage() {
   const [emotionType, setEmotionType] = useState<EmotionType>(EMOTION_CATEGORIES[0].emotions[0]);
 
   const [lettersEnabled, setLettersEnabled] = useState(true);
+  const [classId, setClassId] = useState('');
   // 평가피드백(포트폴리오)은 관리자 선생님의 학급에만 열려 있습니다(lib/features.ts).
   // 서버가 학급 담임의 role을 보고 내려주는 값입니다.
   const [evalFeedbackEnabled, setEvalFeedbackEnabled] = useState(false);
@@ -385,11 +388,13 @@ export default function StudentPage() {
     setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
   };
 
-  // 편지 작성 화면에서는 설정을 빠르게 반영하고, 다른 탭에서는 학급 요청을 분산한다.
+  // 설정이 바뀌면 방송으로 알려 주므로 듣는 동안은 5분마다만 확인한다(2026-12-24, lib/class-signal.ts).
+  // 방송이 끊겼을 때만 예전처럼: 편지 화면에서는 설정을 빠르게 반영하고, 다른 탭에서는 학급 요청을 분산한다.
+  const settingsLive = useClassSignal(studentName ? classId : '', syncClassSettings);
   const checkingLetters = activeTab === 'letters';
   usePoll(syncClassSettings, {
     enabled: Boolean(studentName),
-    intervalMs: checkingLetters ? 10_000 : settingsInterval,
+    intervalMs: settingsLive ? settingsInterval * 5 : checkingLetters ? 10_000 : settingsInterval,
     immediate: checkingLetters,
   });
 
@@ -502,6 +507,7 @@ export default function StudentPage() {
         })
       });
 
+      setClassId(data.class.id);
       setLettersEnabled(data.class.lettersEnabled ?? true);
       setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
       const loginToday = getTodayInSeoul();
@@ -800,6 +806,7 @@ export default function StudentPage() {
     badgeProfileRequest.current?.abort();
     badgeProfileRequest.current = null;
     setStudentName('');
+    setClassId('');
     setActiveTab('emotion');
     setEmotionDate(getTodayInSeoul());
     setMyFeed(null);
@@ -865,12 +872,15 @@ export default function StudentPage() {
 
     const restoreSession = async () => {
       try {
+        await waitIfReloading();
+        if (cancelled) return;
         const data = await api<{
           student: { id: string; name: string; studentNumber: number };
           class: { id: string; lettersEnabled: boolean; evalFeedbackEnabled: boolean };
         }>('/api/auth/student/me');
         if (cancelled) return;
 
+        setClassId(data.class.id);
         setLettersEnabled(data.class.lettersEnabled ?? true);
         setEvalFeedbackEnabled(data.class.evalFeedbackEnabled ?? false);
         const loginToday = getTodayInSeoul();

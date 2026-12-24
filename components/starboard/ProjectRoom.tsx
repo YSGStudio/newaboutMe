@@ -7,7 +7,7 @@
  *
  * 실시간 반영(2026-12-03~): DB 트리거가 'sb:project:<id>' 채널로 보내는 변경 알림 방송(Realtime Broadcast)을 듣는다.
  * 학생은 Auth 사용자가 아니라 원본처럼 테이블 변경 구독(RLS)은 못 쓰고, 내용 없는 public 방송만 쓴다.
- * 방송을 듣는 동안 폴링은 60초 안전장치로만 돌고, 연결이 끊기면 아래 10초 폴링으로 돌아간다.
+ * 방송을 듣는 동안 폴링은 3분 안전장치로만 돌고, 연결이 끊기면 아래 10초 폴링으로 돌아간다.
  * 예전 방식: 10초마다 변경 시각(versions)만 가볍게 읽고 바뀐 것만 다시 부른다.
  * (2026-12-02 3초→10초: 내용이 바뀌면 보고 있는 학생 전원이 보드 화면을 다시 불러, 수업 중 운영 DB(Micro)의
  *  CPU가 바닥나 로그인·대시보드까지 느려졌다. 내가 고친 카드는 낙관적 업데이트로 바로 보이므로
@@ -52,8 +52,15 @@ const POLL_BACKOFF_MS = 30_000;
 const COUNTS_RETRY_MS = 60_000;
 /** 카드 수는 이 간격 안에 한 번만 센다(사이드바 숫자라 몇 초 늦어도 된다). */
 const COUNTS_MIN_GAP_MS = 15_000;
-/** 변경 알림 방송을 듣는 동안의 안전장치 폴링 주기. 방송을 놓친 변경을 이 안에 따라잡는다. */
-const LIVE_POLL_INTERVAL_MS = 60_000;
+/** 학생은 더 드물게, 그리고 늘 흩어서 센다 — 2026-12-04에 10명이 2초 안에 함께 세면서 멈추기 시작했다. */
+const STUDENT_COUNTS_MIN_GAP_MS = 60_000;
+const COUNTS_SPREAD_MS = 10_000;
+/**
+ * 변경 알림 방송을 듣는 동안의 안전장치 폴링 주기. 방송을 놓친 변경을 이 안에 따라잡는다.
+ * 끊겼다 다시 이어지면 RESYNC_SPREAD_MS 안에 바로 한 번 맞추므로 1분에서 3분으로 늘렸다(2026-12-24).
+ */
+const LIVE_POLL_INTERVAL_MS = 180_000;
+const RESYNC_SPREAD_MS = 5_000;
 /** 처음 열 때 변경 시각을 함께 받았으니 이 시간 동안은 폴링을 건너뛴다(ms). */
 const OPEN_POLL_SKIP_MS = 10_000;
 /**
@@ -82,7 +89,7 @@ export type RoomSignals = {
 };
 
 export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
-  const { api, go, readOnly } = useSb();
+  const { api, go, isTeacher, readOnly } = useSb();
   const projectId = screen.projectId;
   const [tree, setTree] = useState<Tree | null>(null);
   /** 방송 처리처럼 렌더 밖에서 최신 트리를 읽을 때 */
@@ -116,6 +123,8 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     pollPauseUntil.current = Date.now() + OPEN_POLL_SKIP_MS;
     countsAt.current = Date.now();
     setCounts(firstCounts);
+    // 작업장을 처음 열 때도 이 시각까지 들어 있는 화면만 받게 한다(BoardScreen의 since) — 방금 올린 카드가 새로고침 뒤 빠지지 않게
+    setSignals((s) => ({ ...s, contentAt: Object.fromEntries(events.map((e) => [e.board_id, e.content_at])) }));
     setTree(rest);
     setError('');
   }, [api, projectId]);
@@ -144,13 +153,15 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
   const chain = useRef<Promise<void>>(Promise.resolve());
 
   /** 받을 카드 수를 센다. 반 전체가 같은 변경을 받으므로 COUNTS_MIN_GAP_MS 안에는 한 번만, 조금씩 흩어서. */
-  const flushCounts = useCallback(async () => {
+  const flushCounts = useCallback(async (scheduled = false) => {
     countsTimer.current = null;
     const boardIds = Array.from(pendingCounts.current);
     if (!boardIds.length) return;
-    const wait = Math.max(countsRetryAt.current, countsAt.current + COUNTS_MIN_GAP_MS) - Date.now();
-    if (wait > 0) {
-      countsTimer.current = window.setTimeout(() => void flushCounts().catch(() => {}), wait + Math.random() * 2_000);
+    const gap = isTeacher ? COUNTS_MIN_GAP_MS : STUDENT_COUNTS_MIN_GAP_MS;
+    const wait = Math.max(countsRetryAt.current, countsAt.current + gap) - Date.now();
+    if (wait > 0 || (!isTeacher && !scheduled)) {
+      const spread = Math.random() * (isTeacher ? 2_000 : COUNTS_SPREAD_MS);
+      countsTimer.current = window.setTimeout(() => void flushCounts(true).catch(() => {}), Math.max(0, wait) + spread);
       return;
     }
     countsAt.current = Date.now();
@@ -167,7 +178,7 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
     countsRetryAt.current = 0;
     setCounts(old => ({ ...old, ...result.counts }));
     for (const id of boardIds) pendingCounts.current.delete(id);
-  }, [api, projectId]);
+  }, [api, projectId, isTeacher]);
 
   useEffect(() => () => {
     if (countsTimer.current) window.clearTimeout(countsTimer.current);
@@ -252,6 +263,8 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
   const hasTree = Boolean(tree);
   useEffect(() => {
     if (!hasTree) return;
+    let dropped = false;
+    let resync: number | null = null;
     const supabase = createSupabaseBrowser();
     const channel = supabase
       .channel(`sb:project:${projectId}`)
@@ -266,12 +279,24 @@ export default function ProjectRoom({ screen }: { screen: RoomScreen }) {
           await applyEvents(next);
         }).catch(() => {});
       })
-      .subscribe((status) => setLive(status === 'SUBSCRIBED'));
+      .subscribe((status) => {
+        const on = status === 'SUBSCRIBED';
+        setLive(on);
+        // 끊긴 사이의 변경은 방송으로 다시 오지 않는다. 반 전체가 함께 이어지므로 흩어서 맞춘다.
+        if (on && dropped && resync === null) {
+          resync = window.setTimeout(() => {
+            resync = null;
+            if (!document.hidden) void poll().catch(() => {});
+          }, Math.random() * RESYNC_SPREAD_MS);
+        }
+        dropped = !on;
+      });
     return () => {
+      if (resync !== null) window.clearTimeout(resync);
       setLive(false);
       void supabase.removeChannel(channel);
     };
-  }, [hasTree, projectId, enqueue, applyEvents]);
+  }, [hasTree, projectId, enqueue, applyEvents, poll]);
 
   // 프로젝트 첫 화면(home)은 첫 작업장의 카드 화면으로 바로 넘긴다. 볼 수 있는 작업장이 없을 때만 빈 안내를 그린다.
   const firstId = tree && screen.name === 'home' ? (firstAccessible(tree.nodes)?.id ?? null) : null;

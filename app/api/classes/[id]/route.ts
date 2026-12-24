@@ -2,6 +2,7 @@ import { prepareStarboardDelete, removeStoragePaths as removeStarboardFiles } fr
 import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { requireTeacher } from '@/lib/auth';
+import { notifyClassSettings } from '@/lib/class-signal';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { prepareGroupProjectsDelete, removeStoragePaths } from '@/lib/retired-project-cleanup';
 
@@ -44,6 +45,7 @@ export async function PATCH(req: Request, { params }: Params) {
     .eq('id', params.id);
 
   if (error) return serverError(error);
+  await notifyClassSettings(params.id);
   return NextResponse.json({ ok: true, ...updates });
 }
 

@@ -211,6 +211,19 @@ design.md에 없는 **새로운 패턴·색·토큰·컴포넌트 구조를 도�
 - 판단은 `lib/starboard/actor.ts`의 `starboardGate` 한 곳. `requireActor`를 거치지 않는 두 라우트(`classes/[classId]/projects`, `me/projects`)도 직접 부른다. 새 별빛보드 라우트도 둘 중 하나를 꼭 거친다.
 - 배움성찰의 작업장 근거와 평가 미러(`mirrorQuietly`)는 배움성찰 기능이라 막지 않았다. 데이터·테이블은 그대로다. 되돌리려면 두 값을 반대로 바꾼다.
 
+#### 다시 열기 준비 (2026-12-24, 학생에게는 아직 닫힘)
+
+- **나눠 쓰는 읽기** — 학생의 작업장 화면·변경 시각·프로젝트 행은 `lib/starboard/shared-reads.ts`가 짧게(10초·3초) 기억해 반 전체가 함께 쓴다. 가리기가 걸린 작업장은 나눠 쓰지 않고 DB 함수가 학생별로 판단한다(`student-view.ts`의 `canShare`). `sb_student_access`·`sb_get_board_view`·`sb_get_board_comments`를 고치면 `student-view.ts`도 맞추고, 실제 자료로 `sb_open_board` 결과와 비교한다.
+- **느린 갱신** — 학생은 "새 내용 보기"를 누르거나 30~60초 뒤에 친구 카드를 받는다.
+- **자동 멈춤** — `lib/supabase/health.ts`가 느린 요청 3건을 보면 학생 별빛보드만 1분 동안 503.
+- **새로고침 연타** — `lib/reload-guard.ts`가 10초 안에 네 번째로 연 학생 화면부터 2초 기다린다.
+- **동료평가** — 내가 준 별점은 작업장마다 한 번만 받는다(`GET boards/[boardId]/peer`). 읽기에 실패하면 별을 고를 수 없게 막는다 — 빈 칸에서 저장하면 예전 별점을 덮어쓴다.
+- 열기 전에 수업이 없는 시간에 학생 20명 부하 시험을 하고(운영 서버를 쓰므로 먼저 묻기), 통과하면 `STARBOARD_STUDENT_ENABLED`를 `true`로 바꾼다.
+
+### 학급 설정은 방송으로 알린다 (2026-12-24)
+
+학생 화면은 `lib/use-class-signal.ts`로 `class:<학급 id>` 채널을 듣고, 듣는 동안은 `/api/auth/student/me`를 5분마다만 확인한다(끊기면 예전 주기). 학생 화면에 바로 보여야 하는 학급 설정을 새로 만들면 저장 라우트에서 `notifyClassSettings(classId)`를 부른다. 채널은 누구나 들을 수 있으므로 방송에 내용을 싣지 않는다.
+
 ### 성장리포트의 AI 분석 — 내림 (2026-12-24)
 
 `GROWTH_REPORT_AI_ENABLED = false` (`lib/features.ts`). 성장리포트의 전체·개별 AI 분석(홀란드 포함)과 PDF의 AI 부분을 감추고, `/api/ai/growth-report/**`·`/api/ai/holland-report/**`는 403을 돌려준다. AI 감정 패턴 분석은 학부모용 기록집(`/api/ai/booklet-emotion`)에서만 쓴다. 저장된 분석 결과는 그대로다. 되돌리려면 `true`로 바꾼다.

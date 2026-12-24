@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { requireActor } from '@/lib/starboard/actor';
 import { loadProject, who } from '@/lib/starboard/access';
 import { dbFail } from '@/lib/starboard/http';
+import { sharedEvents } from '@/lib/starboard/shared-reads';
 import type { TreeNode } from '@/lib/starboard/types';
 
 type Params = { params: { projectId: string } };
@@ -29,7 +30,7 @@ export async function GET(req: Request, { params }: Params) {
     supabaseAdmin.rpc('sb_get_board_tree', args),
     skipCounts ? { data: [], error: null } : supabaseAdmin.rpc('sb_visible_card_counts', args),
     open
-      ? supabaseAdmin.from('sb_board_events').select('board_id, content_at, structure_at, counts_at').eq('project_id', ctx.project.id)
+      ? sharedEvents(ctx.project.id, { fresh: true }).then((r) => ({ data: r.value, error: null }), (error: { message: string; code?: string }) => ({ data: null, error }))
       : { data: null, error: null },
   ]);
   const failed = tree.error ?? counts.error ?? events.error;

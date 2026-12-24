@@ -1,29 +1,10 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { requireActor } from '@/lib/starboard/actor';
-import { loadBoard } from '@/lib/starboard/access';
 import { dbFail, forbiddenResponse, isUuid, jsonError, notFoundResponse, readJson } from '@/lib/starboard/http';
 import { friendlyDbError } from '@/lib/starboard/errors';
 
 type Params = { params: { boardId: string; targetId: string } };
-
-/** 학생: 내가 그 친구에게 준 별점(원본 getMyPeerReview). 다시 열 때 채워 둔다. */
-export async function GET(req: Request, { params }: Params) {
-  const auth = await requireActor(req);
-  if ('error' in auth) return auth.error;
-  if (auth.actor.kind !== 'student') return NextResponse.json({ stars: {} });
-  const ctx = await loadBoard(auth.actor, params.boardId);
-  if ('error' in ctx) return ctx.error;
-  if (!isUuid(params.targetId)) return notFoundResponse();
-  const { data } = await supabaseAdmin
-    .from('sb_peer_reviews')
-    .select('stars')
-    .eq('board_id', ctx.board.id)
-    .eq('reviewer_student_id', auth.actor.id)
-    .eq('target_student_id', params.targetId)
-    .maybeSingle();
-  return NextResponse.json({ stars: data?.stars ?? {} });
-}
 
 /** 학생: 동료평가 저장(원본 savePeerReview → save_peer_review). 빈 별점이면 지운다. 검증은 DB 함수가 원본과 같게 한다. */
 export async function PUT(req: Request, { params }: Params) {

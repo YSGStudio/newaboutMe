@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { levelToStars, overallOutOf5, starLabel, teacherStars } from "@/lib/starboard/peer";
+import { averageOutOf5, levelToStars, overallOutOf5, starLabel, teacherStars } from "@/lib/starboard/peer";
 import type { Criterion } from "@/lib/starboard/criteria";
 
 // 단계 순서가 점수와 반대(높은 점수가 먼저)여도 별은 점수 기준
@@ -27,6 +27,11 @@ describe("별점", () => {
     expect(overallOutOf5([c3, c5], { a: 1.5, b: 2.5 })).toBe(2.5);
     expect(overallOutOf5([c3, c5], { a: 3 })).toBe(5);
     expect(overallOutOf5([c3], {})).toBeNull();
+  });
+  it("활동 현황 점수: 3단계 기준의 별 3개는 5점, 떼어 낸 기준의 별은 세지 않는다", () => {
+    expect(averageOutOf5([c3], { a: 3, removed: 1 })).toBe(5);
+    expect(averageOutOf5([c3], { a: 1 })).toBeCloseTo(1.667, 2);
+    expect(averageOutOf5([c3], { removed: 2 })).toBeNull();
   });
   it("교사 평가를 기준별 별점으로", () => {
     expect(teacherStars([c3, c5], { a: 1, b: 4 })).toEqual({ a: 2, b: 5 });

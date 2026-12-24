@@ -4,7 +4,8 @@ import { requireTeacher, type TeacherProfile } from '@/lib/auth';
 import { requireStudentIdentity } from '@/lib/student-session';
 import { STARBOARD_ACTOR_HEADER } from './actor-header';
 import { STARBOARD_STUDENT_ENABLED, STARBOARD_TEACHER_READ_ONLY } from '@/lib/features';
-import { forbiddenResponse } from './http';
+import { isSupabaseBusy } from '@/lib/supabase/health';
+import { forbiddenResponse, jsonError } from './http';
 
 export type Actor =
   | { kind: 'teacher'; id: string; name: string; profile: TeacherProfile }
@@ -26,6 +27,7 @@ async function studentActor(): Promise<{ actor: Actor } | { error: NextResponse 
 const READ_ONLY_POSTS = [/\/projects\/[^/]+\/counts$/, /\/boards\/[^/]+\/signed-urls$/];
 
 const STUDENT_OFF_MESSAGE = '별빛보드는 지금 쉬고 있어요.';
+const STUDENT_BUSY_MESSAGE = '별빛보드가 잠깐 쉬고 있어요. 1분 뒤에 다시 해 볼까요?';
 const TEACHER_READ_ONLY_MESSAGE = '별빛보드는 현재 읽기 전용입니다.';
 
 /** 이 요청이 데이터를 바꾸는 요청인지(GET·HEAD와 읽기용 POST가 아니면 쓰기로 본다) */
@@ -37,11 +39,13 @@ export function isStarboardWrite(req: Request): boolean {
 }
 
 /**
- * 기능 플래그(lib/features.ts)에 따른 별빛보드 출입 판단. 막아야 하면 403 응답을, 아니면 null을 돌려준다.
+ * 별빛보드 출입 판단. 기능 플래그(lib/features.ts)로 막으면 403, DB가 밀려 학생을 잠깐 쉬게 하면 503
+ * (lib/supabase/health.ts), 통과면 null을 돌려준다.
  * requireActor가 부르고, requireActor를 거치지 않는 라우트(학급 프로젝트 목록·학생 프로젝트 목록)도 직접 부른다.
  */
 export function starboardGate(req: Request, kind: Actor['kind']): NextResponse | null {
   if (kind === 'student' && !STARBOARD_STUDENT_ENABLED) return forbiddenResponse(STUDENT_OFF_MESSAGE);
+  if (kind === 'student' && isSupabaseBusy()) return jsonError(STUDENT_BUSY_MESSAGE, 503);
   if (kind === 'teacher' && STARBOARD_TEACHER_READ_ONLY && isStarboardWrite(req)) return forbiddenResponse(TEACHER_READ_ONLY_MESSAGE);
   return null;
 }
@@ -53,12 +57,19 @@ function gated(req: Request, result: { actor: Actor } | { error: NextResponse })
 }
 
 export async function requireActor(req: Request): Promise<{ actor: Actor } | { error: NextResponse }> {
+  // 막을 학생 요청이면 세션을 확인하기(DB) 전에 돌려보낸다.
+  if (wantedActor(req) === 'student') {
+    const denied = starboardGate(req, 'student');
+    if (denied) return { error: denied };
+  }
   return gated(req, await resolveActor(req));
 }
 
+/** 화면이 헤더로 알린 행위자. 이전에 열린 별빛보드 화면은 기존 헤더를 보낼 수 있다. */
+const wantedActor = (req: Request) => req.headers.get(STARBOARD_ACTOR_HEADER) ?? req.headers.get('x-gp-actor');
+
 async function resolveActor(req: Request): Promise<{ actor: Actor } | { error: NextResponse }> {
-  // 이전에 열린 별빛보드 화면은 기존 헤더를 보낼 수 있다.
-  const wanted = req.headers.get(STARBOARD_ACTOR_HEADER) ?? req.headers.get('x-gp-actor');
+  const wanted = wantedActor(req);
   if (wanted === 'teacher') return teacherActor();
   if (wanted === 'student') return studentActor();
 

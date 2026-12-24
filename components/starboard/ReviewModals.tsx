@@ -86,35 +86,67 @@ function StarMeter({ value, max }: { value: number | null; max: number }) {
   );
 }
 
-/** 친구 평가하기: 교사가 붙인 평가 기준마다 별점. 저장은 낙관적 업데이트(누르면 바로 저장됨으로 보이고 뒤에서 저장, 실패하면 되돌림). */
-export function PeerReviewModal({ boardId, target, criteria, onClose }: { boardId: string; target: { id: string; name: string }; criteria: Criterion[]; onClose: () => void }) {
+/**
+ * 친구 평가하기: 교사가 붙인 평가 기준마다 별점. 저장은 낙관적 업데이트(누르면 바로 저장됨으로 보이고 뒤에서 저장, 실패하면 되돌림).
+ * 예전에 준 별을 불러오지 못하면 별을 고를 수 없다 — 빈 칸에서 저장하면 예전 별점을 덮어쓰기 때문이다(2026-12-24).
+ */
+export function PeerReviewModal({ boardId, target, criteria, loadStars, onStars, onFailedAfterClose, onClose }: {
+  boardId: string;
+  target: { id: string; name: string };
+  criteria: Criterion[];
+  /** 내가 친구들에게 준 별점(친구 id → 별점). 작업장마다 한 번만 받는다 */
+  loadStars: () => Promise<Record<string, Stars>>;
+  /** 이 친구에게 준 별점이 바뀌었다 */
+  onStars: (targetId: string, stars: Stars) => void;
+  /** 창을 닫은 뒤에 저장이 실패했다 */
+  onFailedAfterClose: (message: string) => void;
+  onClose: () => void;
+}) {
   const { api } = useSb();
   const [stars, setStars] = useState<Stars | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /** 서버에 마지막으로 저장된 별(저장 실패 시 되돌릴 값) */
   const saved = useRef<Stars>({});
   /** 가장 최근 저장 요청 번호 — 앞선 요청의 늦은 응답이 결과를 덮지 않게 */
   const saveSeq = useRef(0);
+  /** 연달아 저장해도 누른 순서대로 서버에 닿게 한 줄로 보낸다 */
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const open = useRef(true);
   useEffect(() => {
-    // 늦게 온 응답이 이미 고른 별을 덮어쓰지 않도록, 처음 한 번만 채운다
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  useEffect(() => {
     let alive = true;
-    api<{ stars: Stars }>(`/boards/${boardId}/peer/${target.id}`)
-      .then((r) => {
+    setLoadError('');
+    loadStars()
+      .then((all) => {
         if (!alive) return;
-        saved.current = r.stars ?? {};
-        setStars((cur) => cur ?? r.stars ?? {});
+        saved.current = all[target.id] ?? {};
+        setStars(saved.current);
       })
-      .catch(() => alive && setStars((cur) => cur ?? {}));
+      .catch((e: Error) => alive && setLoadError(e.message || '불러오지 못했어요.'));
     return () => {
       alive = false;
     };
-  }, [api, boardId, target.id]);
+  }, [loadStars, target.id, attempt]);
   const done = stars ? criteria.filter((c) => stars[c.id]).length : 0;
 
   return (
     <ReviewModal label={`⭐ ${target.name} 평가하기`} onClose={onClose}>
       <p className="hint">선생님이 정한 평가 기준마다 별을 골라 주세요. 누가 줬는지는 친구에게 보이지 않고, 평균만 보여요.</p>
-      {stars === null ? (
+      {loadError ? (
+        <div className="sb-stack">
+          <p role="alert" className="notice error">{loadError}</p>
+          <div className="sb-modal-actions">
+            <button type="button" className="sb-btn ghost" onClick={() => setAttempt((n) => n + 1)}>다시 불러오기</button>
+          </div>
+        </div>
+      ) : stars === null ? (
         <p className="sb-empty-row">불러오는 중…</p>
       ) : (
         <form
@@ -127,15 +159,24 @@ export function PeerReviewModal({ boardId, target, criteria, onClose }: { boardI
             const sent = stars;
             const seq = ++saveSeq.current;
             setMsg({ ok: true, text: Object.keys(sent).length ? '평가를 저장했어요.' : '평가를 지웠어요.' });
-            api<{ stars: Stars }>(`/boards/${boardId}/peer/${target.id}`, json('PUT', { stars: sent }))
+            onStars(target.id, sent);
+            const save = saveQueue.current.then(() => api<{ stars: Stars }>(`/boards/${boardId}/peer/${target.id}`, json('PUT', { stars: sent })));
+            saveQueue.current = save.catch(() => {});
+            save
               .then((r) => {
                 saved.current = r.stars;
                 if (seq !== saveSeq.current) return;
+                onStars(target.id, r.stars);
                 // 서버가 정리한 값(범위 밖 별 제외)으로 맞춘다. 그사이 바꾼 선택은 그대로 둔다.
                 setStars((cur) => (cur === sent ? r.stars : cur));
               })
               .catch((err: Error) => {
                 if (seq !== saveSeq.current) return;
+                onStars(target.id, saved.current);
+                if (!open.current) {
+                  onFailedAfterClose(`${target.name} 평가를 저장하지 못했어요. 다시 평가해 주세요.`);
+                  return;
+                }
                 setStars((cur) => (cur === sent ? saved.current : cur));
                 setMsg({ ok: false, text: err.message || '저장하지 못했어요. 다시 눌러 주세요.' });
               });

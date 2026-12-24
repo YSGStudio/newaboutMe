@@ -38,6 +38,7 @@ import CardModal from './CardModal';
 import { VideoPlayContext, type VideoPlay } from './attachments/video-play';
 import CardComments, { CommentsProvider } from './CardComments';
 import { CardContentInputs, CardContentView } from './CardContent';
+import type { Stars } from '@/lib/starboard/peer';
 import { PeerReviewModal, ReviewSummaryModal, RubricModal, memberName } from './ReviewModals';
 
 function sortCards(cards: CardView[]) {
@@ -61,6 +62,8 @@ export type Optimistic = (
 type Props = {
   view: BoardView;
   onChanged: () => void | Promise<void>;
+  /** 내 변경이 서버에 저장된 시각(ms) */
+  onSaved?: (at: number) => void;
   readOnly?: boolean;
   heading?: ReactNode;
   actions?: ReactNode;
@@ -68,7 +71,7 @@ type Props = {
   appearance?: 'workspace';
 };
 
-export default function Kanban({ view: serverView, onChanged, readOnly, heading, actions, status, appearance }: Props) {
+export default function Kanban({ view: serverView, onChanged, onSaved, readOnly, heading, actions, status, appearance }: Props) {
   const { api, isTeacher, readOnly: sbReadOnly } = useSb();
   /** 쓰기 버튼을 감출지: 평가 화면의 읽기 전용(readOnly) 또는 교사 읽기 전용 플래그. 평가 보기는 readOnly만 따른다. */
   const locked = Boolean(readOnly) || sbReadOnly;
@@ -96,15 +99,13 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
         setOps((list) => list.filter((op) => op.id !== id));
         throw e;
       }
-      if (opts?.refetch) {
-        await Promise.resolve(onChanged()).catch(() => {});
-        setOps((list) => list.filter((op) => op.id !== id));
-        return;
-      }
-      const settledAt = Date.now();
+      // 다시 받기가 실패해도 저장한 것은 화면에 남긴다. 저장 뒤에 요청한 화면이 오면 위 effect가 걷어 낸다.
+      const settledAt = Date.now() - 1;
+      onSaved?.(settledAt);
       setOps((list) => list.map((op) => (op.id === id ? { ...op, settledAt } : op)));
+      if (opts?.refetch) await Promise.resolve(onChanged()).catch(() => {});
     },
-    [onChanged],
+    [onChanged, onSaved],
   );
   const [optimistic, setOptimistic] = useState<{ base: CardView[]; cards: CardView[] } | null>(null);
   const cards = optimistic && optimistic.base === view.cards ? optimistic.cards : view.cards;
@@ -277,6 +278,21 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
   const template = view.board.card_fields ?? [];
   const myColumn = !isTeacher && viewerId ? columns.find((col) => col.member_id === viewerId) : undefined;
   const composeColumn = canWrite ? columns.find((col) => col.id === composeId) : undefined;
+  /** 내가 이 작업장에서 친구들에게 준 별점. 평가 창을 처음 열 때 한 번에 받아 두고 함께 쓴다. */
+  const peerStars = useRef<Promise<Record<string, Stars>> | null>(null);
+  const evaluationBoardId = view.board.evaluation_board_id;
+  const loadPeerStars = useCallback(() => {
+    peerStars.current ??= api<{ reviews: Record<string, Stars> }>(`/boards/${evaluationBoardId}/peer`)
+      .then((r) => r.reviews)
+      .catch((e: Error) => {
+        peerStars.current = null; // 실패는 기억하지 않는다
+        throw e;
+      });
+    return peerStars.current;
+  }, [api, evaluationBoardId]);
+  const rememberPeerStars = useCallback((targetId: string, stars: Stars) => {
+    peerStars.current = peerStars.current?.then((all) => ({ ...all, [targetId]: stars })) ?? null;
+  }, []);
   const [review, setReview] = useState<{ mode: 'peer' | 'summary'; id: string; name: string } | null>(null);
   const hasCriteria = appearance === 'workspace' && !readOnly && view.criteria.length > 0;
   const myReviewId = !isTeacher && viewerId && (myColumn || hasCriteria || view.my_evaluation) ? viewerId : null;
@@ -379,7 +395,7 @@ export default function Kanban({ view: serverView, onChanged, readOnly, heading,
         )}
         {showRubric && <RubricModal criteria={view.criteria} onClose={() => setShowRubric(false)} />}
         {review?.mode === 'peer' && (
-          <PeerReviewModal boardId={view.board.evaluation_board_id} target={{ id: review.id, name: review.name }} criteria={view.criteria} onClose={() => setReview(null)} />
+          <PeerReviewModal boardId={evaluationBoardId} target={{ id: review.id, name: review.name }} criteria={view.criteria} loadStars={loadPeerStars} onStars={rememberPeerStars} onFailedAfterClose={setError} onClose={() => setReview(null)} />
         )}
         {review?.mode === 'summary' && (
           <ReviewSummaryModal boardId={view.board.evaluation_board_id} student={{ id: review.id, name: review.name }} criteria={view.criteria} onClose={() => setReview(null)} />
