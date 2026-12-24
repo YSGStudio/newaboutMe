@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireTeacher, requireTeacherStudent } from '@/lib/auth';
-import { getAiUsage, logAiUsage, quotaExceededResponse } from '@/lib/ai/usage';
+import { GROWTH_REPORT_AI_ENABLED } from '@/lib/features';
+import { growthReportAiDisabled, getAiUsage, logAiUsage, quotaExceededResponse } from '@/lib/ai/usage';
 import { getSavedHollandReport, generateAndSaveHollandReport, InsufficientHollandDataError } from '@/lib/ai/hollandReport';
 
 type Params = { params: { studentId: string } };
@@ -9,6 +10,7 @@ type Params = { params: { studentId: string } };
 export async function GET(_: Request, { params }: Params) {
   const auth = await requireTeacher();
   if ('error' in auth) return auth.error;
+  if (!GROWTH_REPORT_AI_ENABLED) return growthReportAiDisabled();
 
   const owned = await requireTeacherStudent(auth.teacher.id, params.studentId);
   if ('error' in owned) return owned.error;
@@ -21,6 +23,7 @@ export async function GET(_: Request, { params }: Params) {
 export async function POST(_: Request, { params }: Params) {
   const auth = await requireTeacher();
   if ('error' in auth) return auth.error;
+  if (!GROWTH_REPORT_AI_ENABLED) return growthReportAiDisabled();
 
   const owned = await requireTeacherStudent(auth.teacher.id, params.studentId);
   if ('error' in owned) return owned.error;

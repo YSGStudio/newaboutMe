@@ -106,3 +106,17 @@ export const STARBOARD_STUDENT_ENABLED = false;
  * 되돌리려면 — 이 값을 false로 바꿉니다.
  */
 export const STARBOARD_TEACHER_READ_ONLY = true;
+
+/**
+ * 성장리포트의 AI 분석 — 내림 (2026-12-24)
+ *
+ * 왜 내렸나: 사용자 요청. AI 감정 패턴 분석은 학부모용 기록집(BookletModal)에서만 쓴다.
+ *
+ * 내린 곳: 성장리포트(components/teacher/StatsDashboard.tsx)의 "전체 분석하기"·개별 AI 성장 리포트(홀란드 포함)·
+ * PDF의 AI 부분, 그리고 라우트 `/api/ai/growth-report/**`·`/api/ai/holland-report/**`(403).
+ *
+ * 그대로인 것: 저장된 분석 결과(ai_growth_reports 등), 학부모용 기록집의 감정 분석, `AI생성` 탭.
+ *
+ * 되돌리려면 — 이 값을 true로 바꿉니다.
+ */
+export const GROWTH_REPORT_AI_ENABLED: boolean = false;

@@ -5682,3 +5682,39 @@ button.sb-comment-add:hover:not(:disabled) { background: var(--bg); transform: n
 .sb-card.is-pending button.sb-card-open:disabled { opacity: 1; cursor: default; }
 .sb-card-saving { margin: 8px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .sb-comment.is-pending { opacity: .55; }
+
+/* ── 학부모용 기록집 ── */
+/* 왼쪽에서 실을 내용을 고르고 오른쪽 iframe에서 미리 본다. 기록집 자체의 스타일은 lib/booklet.ts에 있다. */
+.booklet-backdrop { position: fixed; z-index: 1010; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(15,23,42,.45); }
+.booklet-modal { display: flex; flex-direction: column; gap: 12px; width: min(1240px, 100%); height: 94vh; overflow: hidden; box-shadow: var(--shadow-lg); }
+.booklet-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.booklet-body { display: grid; flex: 1; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 16px; min-height: 0; }
+.booklet-options { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding-right: 6px; overflow-y: auto; }
+.booklet-options h4 { margin: 0 0 4px; color: #30276d; font-size: 15px; }
+.booklet-subhead { margin: 10px 0 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.booklet-check { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--text); font-size: 13px; font-weight: 400; cursor: pointer; }
+.booklet-check > span { min-width: 0; overflow-wrap: anywhere; }
+.booklet-check small { color: var(--muted); font-size: 11.5px; }
+.booklet-options input[type="checkbox"] { flex-shrink: 0; width: 16px; height: 16px; margin: 2px 0 0; padding: 0; accent-color: var(--primary); }
+.booklet-list { max-height: 260px; margin: 6px 0 0; padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); list-style: none; }
+.booklet-list li { padding: 7px 10px; border-bottom: 1px solid var(--border-soft); }
+.booklet-list li:last-child { border-bottom: 0; }
+.booklet-files { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.booklet-file { min-width: 0; margin: 0; padding: 6px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: #fff; cursor: pointer; }
+.booklet-file.is-selected { border-color: var(--primary); background: var(--primary-soft); }
+.booklet-file img, .booklet-file-empty { display: grid; place-items: center; width: 100%; height: 76px; border-radius: var(--radius-xs); background: var(--bg); object-fit: cover; font-size: 11px; }
+.booklet-file-name { display: flex; gap: 5px; margin-top: 5px; font-size: 11.5px; }
+.booklet-file-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+.booklet-emotion { display: grid; gap: 10px; margin-top: 10px; }
+.booklet-options details > summary { cursor: pointer; }
+button.booklet-small { width: auto; min-height: 34px; padding: 5px 12px; font-size: 12px; }
+.booklet-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.booklet-preview iframe { flex: 1; width: 100%; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+@media (max-width: 768px) {
+  .booklet-backdrop { padding: 0; }
+  .booklet-modal { height: 100dvh; overflow-y: auto; border-radius: 0; }
+  .booklet-filters, .booklet-body { grid-template-columns: minmax(0, 1fr); }
+  .booklet-body { flex: none; }
+  .booklet-options { overflow: visible; }
+  .booklet-preview iframe { flex: none; height: 70vh; }
+}

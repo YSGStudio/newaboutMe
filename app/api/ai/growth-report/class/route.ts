@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { serverError } from '@/lib/api-error';
 import { z } from 'zod';
 import { requireTeacher, requireTeacherClass, hasActivePaidPlan } from '@/lib/auth';
-import { getAiUsage, logAiUsage } from '@/lib/ai/usage';
+import { GROWTH_REPORT_AI_ENABLED } from '@/lib/features';
+import { growthReportAiDisabled, getAiUsage, logAiUsage } from '@/lib/ai/usage';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { isPeriod } from '@/lib/stats';
 import { getOrGenerateGrowthReport, InsufficientDataError, type GrowthReportApiResult } from '@/lib/ai/growthReport';
@@ -34,6 +35,7 @@ type StudentResult = {
 export async function POST(req: Request) {
   const auth = await requireTeacher();
   if ('error' in auth) return auth.error;
+  if (!GROWTH_REPORT_AI_ENABLED) return growthReportAiDisabled();
 
   // 학급 전체 일괄 분석은 유료회원(또는 관리자) 전용 기능
   if (!hasActivePaidPlan(auth.teacher)) {

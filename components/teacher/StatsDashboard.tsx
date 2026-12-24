@@ -3,18 +3,21 @@
 /**
  * StatsDashboard — "성장리포트" 탭
  * 학생별 통계(감정 분포, 배움성찰 현황)를 카드로 보여주고,
- * AI 성장 리포트(총평·영역별 인사이트·홀란드 성향을 한 번에 생성)를 개별 학생에 대해 실행하며,
+ * AI 성장 리포트(총평·영역별 인사이트·홀란드 성향)는 GROWTH_REPORT_AI_ENABLED로 내려져 있습니다(lib/features.ts).
  * 개별/전체 PDF로 내보냅니다.
- * "전체 리포트 내보내기"와 "전체 분석하기"는 유료(PRO) 전용 — canBatchAnalyze prop으로 잠급니다.
+ * "학부모용 기록집"은 한 명씩 만들어 PDF로 저장합니다(BookletModal, 모든 교사).
+ * "전체 리포트 내보내기"(와 내려둔 "전체 분석하기")는 유료(PRO) 전용 — canBatchAnalyze prop으로 잠급니다.
  */
 import { useEffect, useState } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
 import Notice from '@/components/ui/Notice';
 import { useConfirm } from '@/components/ui/useConfirm';
+import BookletModal from './BookletModal';
 import { EMOTION_META, EmotionType } from '@/types/domain';
 import { SUBJECT_COLOR, DEFAULT_SUBJECT_COLOR } from '@/lib/subjects';
 import { GRADES, GRADE_COLOR as LEARNING_GRADE_COLOR, GRADE_LABEL as LEARNING_GRADE_LABEL, STATUS_COLOR, TEACHER_STATUS_LABEL, type Grade, type LearningStatus } from '@/lib/learning';
 import { api, apiPost } from '@/lib/api-client';
+import { GROWTH_REPORT_AI_ENABLED } from '@/lib/features';
 
 type StudentItem = {
   id: string;
@@ -692,6 +695,8 @@ export default function StatsDashboard({ classId, students, className, canBatchA
   const [snapshot, setSnapshot] = useState<StudentSnapshot | null>(null);
   const [learningReport, setLearningReport] = useState<LearningReport | null>(null);
   const [exportAllLoading, setExportAllLoading] = useState(false);
+  // 학부모용 기록집을 만들 학생 — 빈 문자열이면 창이 닫혀 있다
+  const [bookletStudentId, setBookletStudentId] = useState('');
 
   // AI 성장 리포트 (개별 학생, 모달) — 성향 분석까지 이 하나에 담긴다
   const [aiResult, setAiResult] = useState<GrowthAiResult | null>(null);
@@ -718,7 +723,9 @@ export default function StatsDashboard({ classId, students, className, canBatchA
         const [snapshotData, learningData, growthData] = await Promise.all([
           api<StudentSnapshot>(`/api/stats/student/${activeStudentId}/snapshot?period=${period}`),
           api<LearningReport>(`/api/learning/student/${activeStudentId}?period=${period}`),
-          api<{ report: GrowthAiResult | null }>(`/api/ai/growth-report/${activeStudentId}?period=${period}`),
+          GROWTH_REPORT_AI_ENABLED
+            ? api<{ report: GrowthAiResult | null }>(`/api/ai/growth-report/${activeStudentId}?period=${period}`)
+            : { report: null },
         ]);
         setSnapshot(snapshotData);
         setLearningReport(learningData);
@@ -985,7 +992,16 @@ export default function StatsDashboard({ classId, students, className, canBatchA
     <section className="card">
       <div className="row space-between" style={{ marginBottom: 8, alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
         <h2 style={{ marginTop: 0, marginBottom: 0 }}>성장리포트</h2>
-        <div className="row" style={{ width: 'auto', gap: 8 }}>
+        <div className="row" style={{ width: 'auto', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="outline"
+            style={{ width: 'auto', fontSize: 13, padding: '6px 14px' }}
+            onClick={() => setBookletStudentId(students[0].id)}
+            disabled={students.length === 0 || isLoading || classAiRunning}
+          >
+            <span aria-hidden="true">📖</span> 학부모용 기록집
+          </button>
           <button
             type="button"
             className="outline"
@@ -997,7 +1013,7 @@ export default function StatsDashboard({ classId, students, className, canBatchA
             {exportAllLoading ? '생성 중...' : '전체 리포트 내보내기'}
             <ProBadge />
           </button>
-          <button
+          {GROWTH_REPORT_AI_ENABLED && <button
             type="button"
             className="ghost"
             style={{ width: 'auto', fontSize: 13, padding: '6px 14px' }}
@@ -1007,7 +1023,7 @@ export default function StatsDashboard({ classId, students, className, canBatchA
           >
             {classAiRunning ? `분석 중... (${classAiTotal}명)` : '✨ 전체 분석하기'}
             <ProBadge />
-          </button>
+          </button>}
           {classAiResults && !classAiRunning && (
             <button
               type="button"
@@ -1022,7 +1038,7 @@ export default function StatsDashboard({ classId, students, className, canBatchA
       </div>
       {!canBatchAnalyze && (
         <p style={{ margin: '0 0 8px', fontSize: 12, color: '#94a3b8' }}>
-          <b style={{ color: '#f43f5e' }}>PRO</b> 표시된 전체 리포트 내보내기·전체 분석하기는 유료회원 전용 기능입니다.
+          <b style={{ color: '#f43f5e' }}>PRO</b> 표시된 전체 리포트 내보내기{GROWTH_REPORT_AI_ENABLED ? '·전체 분석하기' : ''}는 유료회원 전용 기능입니다.
         </p>
       )}
       <p className="hint" style={{ marginTop: 0 }}>
@@ -1087,6 +1103,9 @@ export default function StatsDashboard({ classId, students, className, canBatchA
                 </p>
               </div>
               <div className="row" style={{ width: 'auto', flexShrink: 0 }}>
+                <button type="button" className="outline" style={{ width: 'auto' }} onClick={() => setBookletStudentId(activeStudentId)} disabled={isLoading || aiLoading}>
+                  학부모용 기록집
+                </button>
                 <button type="button" className="outline" style={{ width: 'auto' }} onClick={exportSnapshotPdf} disabled={!snapshot || isLoading}>
                   PDF
                 </button>
@@ -1117,13 +1136,14 @@ export default function StatsDashboard({ classId, students, className, canBatchA
               <div style={{ display: 'grid', gap: 12 }}>
                 <EmotionDonutChart distribution={snapshot.emotions.distribution} totalFeeds={snapshot.emotions.totalFeeds} />
                 <LearningSection report={learningReport} />
-                <AiGrowthSection result={aiResult} loading={aiLoading} error={aiError} onAnalyze={analyzeStudent} />
+                {GROWTH_REPORT_AI_ENABLED && <AiGrowthSection result={aiResult} loading={aiLoading} error={aiError} onAnalyze={analyzeStudent} />}
               </div>
             )}
           </div>
         </div>
       )}
     </section>
+      {bookletStudentId && <BookletModal students={students} initialStudentId={bookletStudentId} onClose={() => setBookletStudentId('')} onAiUsageChanged={onAiUsageChanged} />}
     </>
   );
 }

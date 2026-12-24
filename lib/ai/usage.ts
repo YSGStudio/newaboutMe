@@ -56,6 +56,10 @@ export function quotaExceededResponse(usage: AiUsage): NextResponse {
   );
 }
 
+/** 성장리포트 AI를 내린 동안(GROWTH_REPORT_AI_ENABLED) 라우트가 돌려주는 응답. */
+export const growthReportAiDisabled = () =>
+  NextResponse.json({ error: '성장리포트의 AI 분석은 지금 제공하지 않습니다.' }, { status: 403 });
+
 export async function logAiUsage(teacherId: string, feature: AiFeature, studentId?: string | null): Promise<void> {
   const { error } = await supabaseAdmin.from('ai_usage_logs').insert({
     teacher_id: teacherId,

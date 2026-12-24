@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireTeacher, requireTeacherStudent } from '@/lib/auth';
-import { getAiUsage, logAiUsage, quotaExceededResponse } from '@/lib/ai/usage';
+import { GROWTH_REPORT_AI_ENABLED } from '@/lib/features';
+import { growthReportAiDisabled, getAiUsage, logAiUsage, quotaExceededResponse } from '@/lib/ai/usage';
 import { isPeriod, type Period } from '@/lib/stats';
 import { getOrGenerateGrowthReport, getSavedGrowthReport, InsufficientDataError } from '@/lib/ai/growthReport';
 
@@ -16,6 +17,7 @@ const bodySchema = z.object({
 export async function GET(req: Request, { params }: Params) {
   const auth = await requireTeacher();
   if ('error' in auth) return auth.error;
+  if (!GROWTH_REPORT_AI_ENABLED) return growthReportAiDisabled();
 
   const owned = await requireTeacherStudent(auth.teacher.id, params.studentId);
   if ('error' in owned) return owned.error;
@@ -31,6 +33,7 @@ export async function GET(req: Request, { params }: Params) {
 export async function POST(req: Request, { params }: Params) {
   const auth = await requireTeacher();
   if ('error' in auth) return auth.error;
+  if (!GROWTH_REPORT_AI_ENABLED) return growthReportAiDisabled();
 
   const body = await req.json().catch(() => ({}));
   const parsed = bodySchema.safeParse(body);
